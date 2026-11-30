@@ -198,9 +198,11 @@ const AppSidebar: React.FC = () => {
         </div>
         <BarLink item={settings} active={settings.match(pathname)} />
       </nav>
+      {/* The clip box: the closed panel sits 268px off-canvas, and without it that widens the document on phones. */}
+      <div className="pointer-events-none fixed inset-y-0 bottom-6 start-12 end-0 z-[45] overflow-hidden">
       <aside
         aria-label={t("layout.projectMenu")}
-        className={`fixed inset-y-0 bottom-6 start-12 z-[45] flex w-[220px] flex-col border-e border-line bg-shell panel-glow px-2 pt-2 transition-transform duration-200 ease-in-out ${
+        className={`pointer-events-auto absolute inset-y-0 start-0 flex w-[220px] flex-col border-e border-line bg-shell panel-glow px-2 pt-2 transition-transform duration-200 ease-in-out ${
           isMobileOpen ? "translate-x-0" : off
         } ${isExpanded ? "lg:translate-x-0!" : ""}`}
       >
@@ -230,6 +232,7 @@ const AppSidebar: React.FC = () => {
           })}
         </ul>
       </aside>
+      </div>
     </>
   );
 };

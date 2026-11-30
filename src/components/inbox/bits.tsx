@@ -266,7 +266,7 @@ export function Seg<T extends string>({
   className?: string;
 }) {
   return (
-    <div role="tablist" aria-label={label} className={`flex gap-1 rounded-lg bg-strip p-1 ${className}`}>
+    <div role="tablist" aria-label={label} className={`no-scrollbar flex max-w-full gap-1 overflow-x-auto rounded-lg bg-strip p-1 ${className}`}>
       {items.map((x) => (
         <button
           key={x.v}
@@ -274,7 +274,7 @@ export function Seg<T extends string>({
           role="tab"
           aria-selected={value === x.v}
           onClick={() => onChange(x.v)}
-          className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-theme-xs font-medium whitespace-nowrap transition ${
+          className={`flex shrink-0 flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-theme-xs font-medium whitespace-nowrap transition ${
  value === x.v ? "seg-on text-gray-900 dark:text-white" : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white"
  }`}
         >

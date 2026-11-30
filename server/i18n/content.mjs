@@ -12,7 +12,11 @@
 // The chosen text is the translation for the interface language, else the original line (which is written in the project's
 // first language). Content without translations is shown as it is, in any interface language.
 
-/** The content languages of a project: project.md front matter, else the config, else English. */
+/** The default content languages of a project that sets none: English (the original) plus the interface language. */
+export const defaultContentLanguages = (uiLang) => (uiLang && uiLang !== "en" ? ["en", String(uiLang)] : ["en"]);
+
+/** The content languages of a project: the first non-empty source (project.md front matter, then the config), else English. Callers
+ *  that know the interface language append `defaultContentLanguages(uiLang)` as the last source. */
 export function contentLanguages(...sources) {
   for (const s of sources) if (Array.isArray(s) && s.length) return [...new Set(s.map(String))];
   return ["en"];

@@ -13,7 +13,7 @@ import { useProjectPrs } from "@/lib/prs/useProjectPrs";
 import { byActivity, CHIP_LABEL, hrefOf, isReadme, openQuestions, stateKey, StateKey, titleOf, TreeNode, whenOf } from "@/lib/inbox/model";
 import { RelTime } from "@/components/common/RelTime";
 import { md } from "@/lib/inbox/markdown";
-import { SetupCard } from "@/components/setup/Setup";
+import { RulesUpdateNotice, SetupCard, SetupQuestionsCard } from "@/components/setup/Setup";
 import { useInbox } from "@/components/inbox/InboxContext";
 import { Icon } from "@/components/inbox/IconSprite";
 import { Card, CardHead, Chip, Empty, Kpi, KpiStrip, MiniBar, MoreLink, PageHeader } from "@/components/inbox/bits";
@@ -351,6 +351,7 @@ function FirstQuestions() {
                 </span>
               </Link>
               <CopyButton text={q.id + ":"} short />
+              {q.suggested?.option && <CopyButton primary text={q.id + ": " + q.suggested.option} label={t("inbox.q.accept", { option: q.suggested.option })} />}
             </li>
           ))}
         </ul>
@@ -435,7 +436,8 @@ function ProtocolPanel() {
   const w = protocol.warnings;
   return (
     <>
-    {(!protocol.project || !protocol.map) ? <SetupCard projectId={id} base={base} /> : files.some((f) => f.name === "00-setup.md") && <SetupCard projectId={id} base={base} aiDone />}
+    <RulesUpdateNotice projectId={id} update={protocol.protocolUpdate} />
+    {(!protocol.project || !protocol.map) ? <SetupCard projectId={id} base={base} /> : files.some((f) => f.name === "00-setup.md" && f.questions.length > 0) && <SetupQuestionsCard base={base} />}
     <Card className="mb-3">
       <CardHead title={t("pages.ov.aboutTitle")} desc={<span dir="ltr" className="mono">.lanedeck/project.md</span>}>
         <span

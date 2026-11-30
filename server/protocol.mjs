@@ -6,7 +6,8 @@
 import { existsSync, lstatSync } from "node:fs";
 import { join } from "node:path";
 import { readPlainAsync } from "./safepath.mjs";
-import { contentLanguages, frontMatter, localizeText } from "./i18n/content.mjs";
+import { suggestionOf } from "./question.mjs";
+import { contentLanguages, defaultContentLanguages, frontMatter, localizeText } from "./i18n/content.mjs";
 
 export const PROTOCOL_VERSION = 1;
 export const PROTOCOL_DIR = ".lanedeck";
@@ -26,17 +27,18 @@ export function stripMarker(text) {
   return { text: m ? String(text).slice(m[0].length) : String(text), version: m ? Number(m[1]) : 1 };
 }
 
-/** The "## ID — ..." questions of a task file: [{ id, answered }] (answered: an **Answer:** / **(Arabic):** line under it). */
+/** The "## ID — ..." questions of a task file: [{ id, answered, suggested }] (answered: an **Answer:** / **(Arabic):** line under it; suggested: { option, text } from its **Suggested:** line, or null). */
 export function questionsOf(text) {
   const out = [];
   let cur = null;
   for (const l of String(text).replace(/\r\n?/g, "\n").split("\n")) {
     const m = l.match(QUESTION_ID);
-    if (m) { cur = { id: m[1], answered: false }; out.push(cur); continue; }
+    if (m) { cur = { id: m[1], answered: false, suggested: null, lines: [] }; out.push(cur); continue; }
     if (/^#{1,2}\s/.test(l)) { cur = null; continue; }
     if (cur && ANSWER_LINE.test(l)) cur.answered = true;
+    if (cur) cur.lines.push(l);
   }
-  return out;
+  return out.map(({ lines, ...q }) => ({ ...q, suggested: suggestionOf(lines) }));
 }
 
 /** `## Group` headings and `- **term** — meaning` lines -> the glossary page's groups. */
@@ -68,13 +70,13 @@ async function read(path, name, warn) {
  * Everything the dashboard reads from `.lanedeck/`, plus the soft warnings.
  * `files`: the inbox files [{ name, text }], for the question checks. `skipped`: inbox entries that were not read (symlinks).
  */
-export async function readProtocol(dir, files, skipped = [], configLanguages = null) {
+export async function readProtocol(dir, files, skipped = [], configLanguages = null, uiLang = "en") {
   const warnings = [];
   const warn = (w) => { if (!warnings.includes(w)) warnings.push(w); };
   for (const name of skipped) warn(`inbox/${name} is a symlink or junction: not read`);
   if (isLink(dir)) {
     warn(".lanedeck is a symlink or junction: not read");
-    return { version: PROTOCOL_VERSION, languages: contentLanguages(configLanguages), project: null, map: null, glossary: [], glossaryByLang: {}, warnings: warnings.slice(0, 20) };
+    return { version: PROTOCOL_VERSION, languages: contentLanguages(configLanguages, defaultContentLanguages(uiLang)), project: null, map: null, glossary: [], glossaryByLang: {}, warnings: warnings.slice(0, 20) };
   }
   if (isLink(join(dir, "inbox"))) warn("inbox is a symlink or junction: not read");
   const [proj, map, gloss] = await Promise.all(["project.md", "map.md", "glossary.md"].map((n) => read(join(dir, n), n, warn)));
@@ -91,7 +93,7 @@ export async function readProtocol(dir, files, skipped = [], configLanguages = n
     project = String(fm.body).trim() || null;
     if (!project) warn("project.md is empty");
   }
-  languages = contentLanguages(languages, configLanguages);
+  languages = contentLanguages(languages, configLanguages, defaultContentLanguages(uiLang));
 
   let mapText = null;
   if (map === null) warn("map.md is missing");

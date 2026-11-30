@@ -115,7 +115,7 @@ function Row({ n, depth, names, act }: { n: Node; depth: number; names: Map<stri
         <td className={td} data-label={t("pages.agents.colState")}><span className={`st-pill ${STATE_CLS[a.state] ?? STATE_CLS.idle}`}>{STATE_CLS[a.state] ? t(`pages.agent.state.${a.state}`) : a.state}</span></td>
         <td className={td} data-label="model">{a.model ? <span className="tag">{a.model}</span> : <span className="dt-empty">—</span>}</td>
         <td className={td + " max-w-[180px]"} data-label={t("pages.agents.colBranch")}>
-          {a.branch ? <span dir="ltr" className="block truncate text-theme-xs text-gray-600 mono dark:text-gray-300" title={a.branch}>{a.branch}</span> : <span className="dt-empty">—</span>}
+          {a.branch ? <span dir="ltr" className="block truncate text-theme-xs text-gray-600 mono dark:text-gray-300" title={a.branch}>{a.branch}{a.branchSource === "session" && <span className="ms-1 font-sans text-gray-400" title={t("inbox.live.fromSession")}>({t("inbox.live.fromSession")})</span>}</span> : <span className="dt-empty">—</span>}
         </td>
         <td className={td + " w-[150px]"} data-label={t("pages.agents.colProgress")}>
           {pct == null ? <span className="dt-empty">—</span> : (

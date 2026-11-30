@@ -1,4 +1,5 @@
 import { lsRead, lsWrite } from "@/lib/storage";
+import { suggestionOf } from "../../../server/question.mjs";
 import type { TFn } from "@/context/ConfigContext";
 
 // Words for the strings built outside React (state chips, relative times, node titles). The provider calls setModelT on every render.
@@ -12,7 +13,7 @@ export function setModelT(t: TFn, lang: string) {
 // The inbox model (moved from the old index.html): file parsing, the files + live agents tree,
 // states, and the small helpers every view uses.
 
-export type Recent = { tool: string; desc: string; at: number | null };
+export type Recent = { tool: string; desc: string; at: number | null; n?: number }; // n: the same call repeated back to back
 export type Phase = { id: string; label: string; index: number };
 export type Progress = {
   done: number;
@@ -36,15 +37,21 @@ export type Agent = {
   parent: string | null;
   depth: number;
   branch: string | null;
+  /** Where `branch` comes from: the agent's worktree ("meta"), its own tool calls ("work"), or the session it started in ("session"). */
+  branchSource?: "meta" | "work" | "session";
   startedAt: number;
   lastAt: number;
-  handedBack: boolean;
+  handedBack: boolean; // its last word was the hand-back
+  handbacks?: number; // how many times it handed a report back at all
+  lastHandbackAt?: number | null;
+  workAfterHandback?: boolean; // it called a tool after its last hand-back (resumed): the hand-back no longer ends it
   endedTurn: boolean;
   step: string;
   recent: Recent[];
   commits?: number;
   state: AgentState;
   stopped?: number | null; // when it was stopped from outside
+  stoppedAfterHandback?: boolean; // stopped from outside, but after it had handed its report back: done, with a note
   progress?: Progress;
 };
 /** `proto`: the file belongs to a project that follows the .lanedeck protocol (docs/PROTOCOL.md). */
@@ -58,12 +65,14 @@ export type Protocol = {
   glossary: { title: string; desc: string; entries: { terms: { term: string; meaning: string }[] }[] }[];
   /** the glossary parsed for each content language (protocol 1.1) */
   glossaryByLang?: Record<string, Protocol["glossary"]>;
-  /** the project's content languages: project.md front matter, else the config, else ["en"] */
+  /** the project's content languages: project.md front matter, else the config, else English plus the interface language */
   languages?: string[];
   warnings: string[];
+  /** agent rules out of date in the project (server/protocol-update.mjs); `edited`: Update would overwrite a change the user made */
+  protocolUpdate?: { protocol: boolean; blocks: string[]; edited: boolean; errors?: { file: string; reason: string }[] };
 };
 export type Snapshot = { inbox: string; files?: RawFile[]; error?: string; agents?: Agent[]; protocol?: Protocol | null; now: number };
-export type Question = { id: string; lines: string[]; text: string; title: string; answered?: boolean };
+export type Question = { id: string; lines: string[]; text: string; title: string; answered?: boolean; /** from the **Suggested:** line; null for old-format questions */ suggested: { option: string; text: string } | null };
 export type FileStatus = "run" | "done" | "blocked" | "info";
 export type InboxFile = RawFile & {
   title: string;
@@ -141,6 +150,7 @@ export function parseFile(file: RawFile): InboxFile {
   questions.forEach((q) => {
     q.text = q.lines.join("\n").trim();
     q.title = q.lines[0].replace(/^##\s+/, "");
+    q.suggested = suggestionOf(q.lines);
   });
   // Protocol files: a question with an **Answer:** / Arabic-label line is answered, waiting for the AI.
   let open = questions, answeredQs: Question[] = [];

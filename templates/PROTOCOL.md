@@ -1,4 +1,5 @@
 <!-- lanedeck protocol: 1 -->
+<!-- lanedeck rules: 3 -->
 # lanedeck project protocol (version 1)
 
 Version 1.1 adds content languages (the section "Languages" below). It is additive: files written for 1.0 stay valid, and the
@@ -22,8 +23,8 @@ Each project that follows the protocol has a `.lanedeck/` folder at the reposito
 ```
 
 - `inbox/` must be in `.gitignore` (the tasks are working notes, not history).
-- The human and the AI write these files; the dashboard reads them. The dashboard writes only when you press "Set up lanedeck" (and confirm) in the Settings: it creates `PROTOCOL.md` and `inbox/00-setup.md` if missing, adds the `.lanedeck/inbox/` line to `.gitignore`, and appends a marked block to `AGENTS.md` / `CLAUDE.md` when you choose those files. It never overwrites an existing file.
-- One file moves on its own: when the last step of `inbox/00-setup.md` is ticked (or you press "Setup done"), the dashboard moves it to `inbox/_archive/00-setup.md`. Do not rely on that file staying in `inbox/`. The dashboard moves no other file.
+- The human and the AI write these files; the dashboard reads them. The dashboard writes only when you press "Set up lanedeck" (and confirm) in the Settings: it creates `PROTOCOL.md` and `inbox/00-setup.md` if missing, adds the `.lanedeck/inbox/` line to `.gitignore`, and appends a marked block to `AGENTS.md` / `CLAUDE.md` when you choose those files. It never overwrites an existing file, with one exception: it keeps this file (`.lanedeck/PROTOCOL.md`) and the text between the `lanedeck:start` / `lanedeck:end` markers of the `AGENTS.md` / `CLAUDE.md` block current. An untouched older copy is replaced by itself; a copy you edited is replaced only when you press "Update" (the old `PROTOCOL.md` is kept as `_PROTOCOL.previous.md`, an old block is appended to `_rules.previous.md`). Both start with a revision marker, `<!-- lanedeck rules: N -->`; a copy with a higher number than the dashboard knows was written by a newer lanedeck and is never replaced. Do not edit those two; nothing outside the markers is ever touched.
+- One file moves on its own: when `project.md` and `map.md` exist and the AI has ticked its step of `inbox/00-setup.md` (the one about writing those files), the dashboard moves it to `inbox/_archive/00-setup.md`; the human has nothing to tick. While that file has an unanswered question (a `## Q1 — ...` heading without an `**Answer:**` line) it stays in `inbox/`. Otherwise do not rely on that file staying in `inbox/`. The dashboard moves no other file.
 - The first line of every file may be the marker `<!-- lanedeck protocol: 1 -->`.
   It is optional for inbox files; a missing marker means version 1. A higher number than the dashboard knows is shown as a warning.
 - If `inbox/` is missing the inbox is empty. If the dashboard config sets `inboxDir` for the project, that folder is the inbox INSTEAD of `.lanedeck/inbox/`: the setup file and the task files must then live there, and `.lanedeck/inbox/` is not shown. Leave `inboxDir` unset for projects that follow this protocol.
@@ -45,9 +46,22 @@ One file per task, one task per file: `inbox/<short-name>.md`.
 ## Q1 — Should the link expire after 1 hour or 24 hours?
 Both are common; 1 hour is safer.
 
+**Options:**
+- A) 1 hour — safer
+- B) 24 hours — friendlier
+
+**Suggested:** A — a reset link is a password, so it should not live long.
+
 **Answer:** 1 hour.
 
 ## Q2 — Which mail provider sends the reset mail?
+Why it matters, in one or two sentences.
+
+**Options:**
+- A) Postmark — simplest, paid per mail
+- B) SES — cheapest, more setup
+
+**Suggested:** A — we send little mail and want it working today.
 
 ## Result
 What was done, what was checked, what is left.
@@ -58,7 +72,7 @@ What was done, what was checked, what is left.
 | Title | `# Title`, the first heading. |
 | Agent | Optional line `**agent:** <id>` links the file to a live Claude agent (its progress bar and state). |
 | Steps | `## Steps` (or `## الخطوات`) followed by a checklist `- [ ]` / `- [x]`. The checked share is the task's progress (1 of 3 = 33%). |
-| Questions | `## Q1 — text`. An ID is capital letters then digits (`Q1`, `UX12`, `DB3`); it must be unique inside the file. |
+| Questions | `## Q1 — text`. An ID is capital letters then digits (`Q1`, `UX12`, `DB3`); it must be unique inside the file. EVERY question an AI writes has the form below: why it matters, its `**Options:**`, and a `**Suggested:**` line. |
 | Answers | The human writes `**Answer:** ...` (or `**الجواب:** ...`) under the question. A question with an answer line is *answered, waiting for the AI*. The AI handles it, then removes the whole question block. |
 | Result | `## Result` holds the final report when the task is finished. |
 | Setup | `00-setup.md` is the setup item (shown first, not counted as work). |
@@ -66,6 +80,25 @@ What was done, what was checked, what is left.
 | Archiving | The human archives a finished task from the dashboard (Inbox: Archive, or the optional automatic rule), which MOVES the file into `inbox/.archive/YYYY-MM/` with a small manifest so it can be restored to the exact same place. Nothing is ever deleted. (The dashboard also moves a finished `00-setup.md` to `inbox/_archive/`.) An AI agent never moves, renames or archives a task file, and never reads or writes in `inbox/.archive/`. |
 
 A question without an answer line is *open*: it appears under "Questions" as waiting for the human.
+
+### How an AI writes a question
+
+The human should never have to invent the answer. Every question an AI writes MUST come with its options and its recommendation, in exactly this form (the markers `**Options:**` and `**Suggested:**` stay in English in every language, like `**Answer:**`):
+
+```markdown
+## Q1 — Which mail provider?
+Why it matters, in one or two sentences.
+
+**Options:**
+- A) Postmark — simplest, paid per mail
+- B) SES — cheapest, more setup
+
+**Suggested:** A — we send little mail and want it working today.
+```
+
+- Options are lettered `A)`, `B)`, ... one per line. `**Suggested:**` names ONE option letter, then a dash and the reason. If no listed option fits, suggest your own answer in plain words (no letter).
+- Write the question in ALL content languages (the heading as `##@ar Q1 — ...`, the body in `lang-xx` blocks, see "Languages"); the option letters and the markers do not change between languages.
+- The dashboard shows the suggestion as its own line on the question card, with a button that copies `Q1: A` so the human can accept it in one click. A question without these lines (written before this rule) still works; it just shows no suggestion.
 
 ## map.md: the work map
 
@@ -119,6 +152,15 @@ A project may word the labels its own way (a profile in the dashboard, where eac
 
 When `map.md` exists, it is THE work map; ```` ```flow ```` blocks inside inbox files are ignored.
 
+### Who keeps the map current
+
+The AI agents keep the map current. The human never has to correct it.
+
+- When an agent starts a task it decides whether the task changes the work map (a step starts, gets a PR, is merged, is blocked, or new work appears).
+- A SUBAGENT never edits `map.md`. Its final report ends with a `Map changes:` section, one line per change: the step, its new state, the PR or reference (for example `Password reset | wait | PR #14`), or `Map changes: none`.
+- The PARENT (the session that started the subagents) applies each subagent's map changes to `map.md` AS SOON AS THAT SUBAGENT FINISHES, not all at the end (5 running and 2 finished: update now, then again as each of the others finishes), in all content languages.
+- An agent with no parent updates `map.md` itself whenever a step changes state (started, PR opened, merged, blocked).
+
 ## project.md
 
 May start with a front-matter block that names the content languages (see "Languages"):
@@ -150,7 +192,7 @@ An optional line `scope: none` is accepted and changes nothing. General words (c
 ## Languages
 
 A project lists the languages its content is written in: `languages: [en, ar]` in the front matter of `project.md` (or, when
-that is missing, the project's "Content languages" in the dashboard settings). Without it the project is English only.
+that is missing, the project's "Content languages" in the dashboard settings). When neither is set, the dashboard uses English plus its own interface language (`[en, ar]` for an Arabic dashboard) and its setup prompt writes that list into `project.md`, so an AI always finds the list there. An AI that finds no list writes English only.
 
 Write every human-facing text in ALL languages listed in `languages` (same meaning, technical terms unchanged); never in only one. The first listed language is the original; every other language goes on a translation line written right under the
 line it translates, with the same marker plus `@<language>`:
@@ -183,11 +225,12 @@ translations is shown as written, in any interface language. `**Answer:**` lines
 
 ## Rules for AI agents
 
-1. Write every human-facing text in ALL languages listed in `languages` (same meaning, technical terms unchanged); never in only one. Without a `languages` list, write in English. Keep technical terms (commit, PR, id, endpoint) in English in every language.
+1. Write every human-facing text in ALL languages listed in `languages` (same meaning, technical terms unchanged); never in only one. Without a `languages` list in `project.md`, write in English only. Keep technical terms (commit, PR, id, endpoint) in English in every language.
 2. Never delete a line a human wrote in `map.md` or `glossary.md`. Add, or mark a state; if a line looks wrong, ask.
-3. Ask instead of guessing: put a `## Q<n> — ...` question in the task file and stop on that point.
+3. Ask instead of guessing: put a `## Q<n> — ...` question in the task file and stop on that point. EVERY question comes with its `**Options:**` and a `**Suggested:**` line, in the exact form of "How an AI writes a question"; never leave the human to invent the answer.
 4. One file per task. Do not mix tasks, and do not rename a task file while it is running.
 5. Keep `## Steps` current as you work; it is the progress the human sees.
 6. Remove an answered question block once you have acted on it, and record the outcome in `## Result`.
 7. Do not move, rename or archive inbox files, including `00-setup.md`: archiving is done by the human or by the dashboard's optional rule. Leave `inbox/.archive/` alone.
 8. Never write secrets into any of these files.
+9. Keep `map.md` current yourself (see "Who keeps the map current"): decide at the start of a task whether it changes the map. A subagent never edits `map.md` and ends its final report with `Map changes:` (or `Map changes: none`); the parent applies those changes as soon as each subagent finishes, in all content languages; an agent with no parent updates the map whenever a step changes state.

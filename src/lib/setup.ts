@@ -9,6 +9,7 @@ export type SetupStatus = {
   instructions: { name: string; exists: boolean; hasBlock: boolean }[];
   block: string;
   prompts: { plugin: string; any: string };
+  protocolUpdate?: { protocol: boolean; blocks: string[]; edited: boolean; errors?: { file: string; reason: string }[] };
 };
 export type SetupResult = { ok: true; created: string[]; existed: string[]; gitignore: "added" | "present" | "skipped"; status: SetupStatus };
 export type InstructionsResult = { ok: true; written: string[]; already: string[]; created: string[]; missing: string[]; status: SetupStatus };
@@ -23,13 +24,13 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new ApiError(j.error || `HTTP ${r.status}`);
+  if (!r.ok) throw new ApiError(j.error || `HTTP ${r.status}`, j.code);
   return j as T;
 }
 export const setupApi = {
   status: (id: string) => call<SetupStatus>("GET", `/api/p/${id}/setup`),
   run: (id: string, gitignore: boolean) => call<SetupResult>("POST", `/api/p/${id}/setup`, { gitignore }),
-  done: (id: string) => call<{ ok: true; archived: boolean }>("POST", `/api/p/${id}/setup/done`, {}),
+  updateRules: (id: string, confirmEdited = false) => call<{ ok: true; updated: { protocol: boolean; blocks: string[] } }>("POST", `/api/p/${id}/setup/protocol`, { confirmEdited }),
   instructions: (id: string, files: string[], create: boolean) => call<InstructionsResult>("POST", `/api/p/${id}/setup/instructions`, { files, create }),
 };
 

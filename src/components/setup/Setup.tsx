@@ -5,8 +5,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Modal } from "@/components/ui/modal";
+import { useConfirm } from "@/components/ui/dialog/DialogProvider";
 import { Icon } from "@/components/inbox/IconSprite";
 import { useConfig } from "@/context/ConfigContext";
+import { ApiError } from "@/lib/settings";
 import { setupApi, setupText, type InstructionsResult, type SetupResult, type SetupStatus } from "@/lib/setup";
 
 const btn = "btn";
@@ -164,24 +166,8 @@ export function SetupActions({ projectId }: { projectId: string }) {
 }
 
 /** Overview card of a protocol project that has no project.md or map.md yet. */
-export function SetupCard({ projectId, base, aiDone = false }: { projectId: string; base: string; aiDone?: boolean }) {
+export function SetupCard({ projectId, base }: { projectId: string; base: string }) {
   const t = setupText(useConfig().ui.lang);
-  const [busy, setBusy] = useState(false);
-  const finish = async () => { setBusy(true); try { await setupApi.done(projectId); } catch { /* shown again on the next snapshot */ } finally { setBusy(false); } };
-  if (aiDone)
-    return (
-      <section className="panel-smoke mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line/70 bg-card p-4 shadow-theme-xs" data-testid="setup-review-card">
-        <div>
-          <h2 className="text-base font-semibold text-gray-900 dark:text-white">{t("card.review")}</h2>
-          <p className="text-theme-sm text-muted">{t("card.reviewDesc")}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link href={`${base}/flow`} className="text-theme-sm font-medium text-brand-600 underline underline-offset-4 dark:text-brand-400">{t("card.map")}</Link>
-          <Link href={`${base}/inbox/00-setup.md`} className="text-theme-sm font-medium text-brand-600 underline underline-offset-4 dark:text-brand-400">{t("card.task")}</Link>
-          <button type="button" className={btnSolid} disabled={busy} onClick={finish} data-testid="setup-done">{t("card.done")}</button>
-        </div>
-      </section>
-    );
   return (
     <section className="panel-smoke mb-3 grid gap-2 rounded-xl border border-line/70 bg-card p-4 shadow-theme-xs" data-testid="setup-card">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -192,6 +178,50 @@ export function SetupCard({ projectId, base, aiDone = false }: { projectId: stri
         <Link href={`${base}/inbox/00-setup.md`} className="text-theme-sm font-medium text-brand-600 underline underline-offset-4 dark:text-brand-400">{t("card.task")}</Link>
       </div>
       <SetupActions projectId={projectId} />
+    </section>
+  );
+}
+
+/** The setup file is still in the inbox only because of its unanswered questions: nothing else is left to do. */
+export function SetupQuestionsCard({ base }: { base: string }) {
+  const t = setupText(useConfig().ui.lang);
+  return (
+    <section className="panel-smoke mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line/70 bg-card p-4 shadow-theme-xs" data-testid="setup-questions-card">
+      <h2 className="text-base font-semibold text-gray-900 dark:text-white">{t("card.answer")}</h2>
+      <Link href={`${base}/questions`} className="text-theme-sm font-medium text-brand-600 underline underline-offset-4 dark:text-brand-400">{t("card.answerGo")}</Link>
+    </section>
+  );
+}
+
+/** "The lanedeck rules for AI agents changed": shown when PROTOCOL.md or the AGENTS/CLAUDE block is older than this lanedeck's. */
+export function RulesUpdateNotice({ projectId, update }: { projectId: string; update?: { protocol: boolean; blocks: string[]; edited: boolean; errors?: { file: string; reason: string }[] } }) {
+  const t = setupText(useConfig().ui.lang);
+  const confirm = useConfirm();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  if (!update || (!update.protocol && !update.blocks.length)) return null;
+  const files = [...(update.protocol ? [".lanedeck/PROTOCOL.md"] : []), ...update.blocks].join(", ");
+  const go = async () => {
+    setBusy(true); setErr(null);
+    try {
+      try { await setupApi.updateRules(projectId); } catch (e) {
+        // the server decides: edited content is only replaced with confirmEdited
+        if (!(e instanceof ApiError) || e.key !== "edited") throw e;
+        if (!(await confirm({ title: t("rules.confirmTitle"), body: t("rules.confirmBody"), confirmLabel: t("rules.go"), tone: "danger" }))) return;
+        await setupApi.updateRules(projectId, true);
+      }
+    } catch (e) { setErr(msg(e)); } finally { setBusy(false); }
+  };
+  return (
+    <section className="panel-smoke mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line/70 bg-card p-4 shadow-theme-xs" data-testid="rules-update">
+      <div>
+        <h2 className="text-base font-semibold text-gray-900 dark:text-white">{t("rules.title")}</h2>
+        <p className="text-theme-sm text-muted">{t("rules.desc")}</p>
+        <p className="mono text-theme-xs text-muted" dir="ltr">{t("rules.files").replace("{files}", files)}</p>
+        {update.errors && update.errors.length > 0 && <p className="text-theme-xs text-error-600" role="alert" dir="ltr">{t("rules.failed").replace("{why}", update.errors.map((x) => `${x.file}: ${x.reason}`).join("; "))}</p>}
+        {err && <p className="text-theme-xs text-error-600" role="alert">{err}</p>}
+      </div>
+      <button type="button" className={btnSolid} disabled={busy} onClick={go} data-testid="rules-update-go">{t("rules.go")}</button>
     </section>
   );
 }

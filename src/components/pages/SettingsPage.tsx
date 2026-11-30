@@ -600,6 +600,7 @@ function ProjectForm({ t, p, k, errKey, errMsg, onChange, detected }: {
   t: (k: TextKey, vars?: Record<string, string | number>) => string; p: ProjectCfg; k: string; errKey?: string; errMsg: string | null; onChange: (fn: (p: ProjectCfg) => void) => void; detected?: Detected | null;
 }) {
   const e = (f: string) => (errKey && errKey.startsWith(`${k}.${f}`) ? errMsg : null);
+  const uiLang = useConfig().ui.lang;
   const rev = p.reviewers;
   const setRev = (i: number, f: keyof Reviewer, v: string) => onChange((x) => { x.reviewers[i] = { ...x.reviewers[i], [f]: v }; });
   return (
@@ -619,7 +620,10 @@ function ProjectForm({ t, p, k, errKey, errMsg, onChange, detected }: {
       </Field>
       <Field label={t("prj.profile")} hint={t("help.profile")} err={e("profile")}><Txt mono value={p.profile} onChange={(v) => onChange((x) => { x.profile = orNull(v); })} /></Field>
       <Field label={t("prj.languages")} hint={t("help.languages")} err={e("languages")}>
-        <Txt mono placeholder="en" value={(p.languages ?? []).join(", ")} onChange={(v) => onChange((x) => { const l = v.split(/[\s,]+/).map((y) => y.trim().toLowerCase()).filter(Boolean); x.languages = l.length ? (l as ("en" | "ar")[]) : null; })} />
+        <Txt mono placeholder={uiLang === "ar" ? "en, ar" : "en"} value={(p.languages ?? []).join(", ")} onChange={(v) => onChange((x) => { const l = v.split(/[\s,]+/).map((y) => y.trim().toLowerCase()).filter(Boolean); x.languages = l.length ? (l as ("en" | "ar")[]) : null; })} />
+      </Field>
+      <Field label={t("prj.autoRules")} hint={t("help.autoRules")} err={e("autoUpdateRules")}>
+        <label className="inline-flex items-center gap-2 text-theme-sm"><input type="checkbox" className="h-4 w-4 rounded border-line text-brand-500 focus:ring-brand-500/30" checked={p.autoUpdateRules !== false} onChange={(ev) => onChange((x) => { x.autoUpdateRules = ev.target.checked; })} />{t("prj.autoRules")}</label>
       </Field>
       <Field label={t("prj.autoArchive")} hint={t("help.autoArchive")} err={e("autoArchiveDays")}>
         <AutoArchive t={t} value={p.autoArchiveDays ?? null} onChange={(v) => onChange((x) => { x.autoArchiveDays = v; })} />

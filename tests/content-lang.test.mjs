@@ -67,3 +67,32 @@ test("the doctor's check lists text lines without every language", () => {
   assert.deepEqual(miss.map((m) => m.text), ["- Reset mail | next | | provider not chosen", "== Billing | next"]);
   assert.deepEqual(missingTranslations(MAP, ["en"]), []);
 });
+
+test("defaultContentLanguages: English alone, or English first plus the interface language", async () => {
+  const { defaultContentLanguages } = await import("../server/i18n/content.mjs");
+  assert.deepEqual(defaultContentLanguages("en"), ["en"]);
+  assert.deepEqual(defaultContentLanguages("ar"), ["en", "ar"]);
+  assert.deepEqual(defaultContentLanguages(undefined), ["en"]);
+});
+
+test("setup prompt and file: unset languages follow the interface language; explicit ones win", async () => {
+  const { anyPrompt, setupFile } = await import("../server/setup.mjs");
+  assert.match(anyPrompt("ar", null), /\[en, ar\]|English and Arabic/);
+  assert.match(setupFile("ar", null), /en, ar/);
+  assert.doesNotMatch(anyPrompt("en", null), /Arabic/);
+  assert.doesNotMatch(anyPrompt("ar", ["en"]), /Arabic/);
+  assert.match(anyPrompt("en", ["en", "ar"]), /English and Arabic/);
+});
+
+test("readProtocol: config null + Arabic UI gives [en, ar]; explicit config and front matter win", async () => {
+  const fs = await import("node:fs"), os = await import("node:os"), path = await import("node:path");
+  const { readProtocol } = await import("../server/protocol.mjs");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ld-lang-"));
+  try {
+    assert.deepEqual((await readProtocol(dir, [], [], null, "ar")).languages, ["en", "ar"]);
+    assert.deepEqual((await readProtocol(dir, [], [], null, "en")).languages, ["en"]);
+    assert.deepEqual((await readProtocol(dir, [], [], ["en"], "ar")).languages, ["en"]);
+    fs.writeFileSync(path.join(dir, "project.md"), "---\nlanguages: [ar, en]\n---\n# P\n");
+    assert.deepEqual((await readProtocol(dir, [], [], null, "ar")).languages, ["ar", "en"]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

@@ -19,6 +19,9 @@ Read-only by default: report problems and proposed fixes; change files only if t
 8. Languages: when `project.md` lists more than one language (`languages: [...]` front matter), every human-facing line (call-outs, stages, steps, headings, glossary terms, task titles and question headings) has a translation line for each other language, and longer text has a `lang-xx` block per language. Report each line that lacks one, with the missing language, and propose the translation.
 9. The project config does not set `inboxDir` (it replaces `.lanedeck/inbox/`, so the protocol inbox would not be shown). `00-setup.md` is either in `inbox/` or, once finished, in `inbox/_archive/`; that is normal.
 
+10. Every open question (`## Q<n> — ...`) has an `**Options:**` list and a `**Suggested:**` line. Report each one that lacks them and propose the options and suggestion.
+11. `map.md` matches the work: a step whose PR is merged is still `now` or `wait`, or a finished task file whose step is not `done`. Report it and propose the change (the agents keep the map current; the human should not have to).
+
 ## Output
 
 A short list: OK items in one line, then each problem as `file: what is wrong -> the fix`. End with the number of problems. Offer to apply the fixes; apply only after the user agrees, and never delete a line a human wrote.

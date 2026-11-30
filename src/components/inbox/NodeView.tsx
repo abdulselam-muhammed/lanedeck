@@ -129,7 +129,7 @@ export default function NodeView({ n }: { n: TreeNode }) {
               <span>{t("inbox.node.agentNoFile")}</span>
             )}
           </nav>
-          <h1 className="text-xl font-semibold text-gray-800 dark:text-white/90" dir="auto" dangerouslySetInnerHTML={{ __html: inline(title) }} />
+          <h1 className="text-xl font-semibold break-words text-gray-800 dark:text-white/90" dir="auto" dangerouslySetInnerHTML={{ __html: inline(title) }} />
           <div className="mt-1 flex flex-wrap items-center gap-2 text-theme-xs text-gray-500 dark:text-gray-400">
             <Chip n={n} />
             {qn > 0 && <QPill n={qn} />}
@@ -144,7 +144,7 @@ export default function NodeView({ n }: { n: TreeNode }) {
           </div>
         </div>
         {f && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <ArchiveFileButton f={f} />
             {flow && <ModeSwitch f={f} mode={mode} />}
             {flow && mode === "flow" && (
@@ -155,7 +155,7 @@ export default function NodeView({ n }: { n: TreeNode }) {
           </div>
         )}
       </div>
-      <div className="min-h-0 flex-1 px-3 py-2 md:px-7">
+      <div className="min-h-0 min-w-0 flex-1 px-3 py-2 md:px-7">
         {f && protocol && f.name === "00-setup.md" && <div className="mb-3"><SetupActions projectId={projectId} /></div>}
         {!f ? (
           <p className="text-theme-sm leading-7 text-gray-500 dark:text-gray-400">

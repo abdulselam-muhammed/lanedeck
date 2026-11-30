@@ -8,7 +8,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { ROOT } from "./config.mjs";
 import { PROTOCOL_DIR } from "./protocol.mjs";
+import { hasOpenQuestions } from "./archive.mjs";
 import { appendPlain, createPlain, lexists as exists, mkdirSafe, readPlain, realRoot, safePath, unsafeReason } from "./safepath.mjs";
+import { defaultContentLanguages } from "./i18n/content.mjs";
 
 const TEMPLATES = path.join(ROOT, "templates");
 export const IGNORE_LINE = `${PROTOCOL_DIR}/inbox/`;
@@ -19,9 +21,9 @@ export const INSTRUCTION_FILES = ["AGENTS.md", "CLAUDE.md"];
 const tpl = (name) => fs.readFileSync(path.join(TEMPLATES, name), "utf8").replace(/\r\n?/g, "\n");
 const langName = (lang) => (lang === "ar" ? "Arabic" : "English");
 
-/** The full English prompt for "any AI", with the project's content languages filled in (the project's list, else English). */
+/** The full English prompt for "any AI", with the project's content languages filled in (the project's list, else English plus the interface language). */
 export const anyPrompt = (lang, languages = null) => {
-  const codes = languages && languages.length ? languages : ["en"];
+  const codes = languages && languages.length ? languages : defaultContentLanguages(lang);
   return tpl("setup-prompt.txt").trim().replace("{{LANGS}}", codes.map(langName).join(" and ")).replace("{{CODES}}", codes.join(", "));
 };
 export const pluginPrompt = "/lanedeck:init";
@@ -117,16 +119,19 @@ export function addInstructions(repoPath, files, { create = false } = {}) {
   return out;
 }
 
-/** The `## Steps` checklist of a setup file: { total, done }. */
-function stepCounts(text) {
-  let inSteps = false, total = 0, done = 0;
+/** The `## Steps` checklist of a setup file: every step with its text and whether it is ticked. */
+function stepsOf(text) {
+  let inSteps = false;
+  const out = [];
   for (const l of String(text).replace(/\r\n?/g, "\n").split("\n")) {
     if (/^#{1,6}\s/.test(l)) { inSteps = /^##\s+(?:\u0627\u0644\u062e\u0637\u0648\u0627\u062a|Steps)\s*$/i.test(l.trim()); continue; }
-    const m = inSteps && l.match(/^\s*[-*]\s+\[([ xX])\]\s+/);
-    if (m) { total++; if (m[1] !== " ") done++; }
+    const m = inSteps && l.match(/^\s*[-*]\s+\[([ xX])\]\s+(.*)$/);
+    if (m) out.push({ done: m[1] !== " ", text: m[2] });
   }
-  return { total, done };
+  return out;
 }
+/** The AI's step: the one that names the files it writes. The human's "send the prompt" step and a legacy "review the map" step are not it. */
+const isAiStep = (s) => /\b(?:project|map)\.md\b/i.test(s.text);
 
 /**
  * Move inbox/00-setup.md to inbox/_archive/ with its steps ticked. Only this one file is ever moved. Returns true when it moved.
@@ -156,18 +161,20 @@ export function archiveSetupFile(inboxDir, repoPath) {
 }
 
 /**
- * The setup file archives itself ONLY when the human has ticked its last step (every step of `## Steps` is checked; the AI ticks
- * its own steps and leaves the human review step open). It never archives while the AI may still be working.
- * The "Setup done" button does the same through finishSetup().
+ * The setup file finishes by itself: when project.md and map.md exist in .lanedeck/ and the AI's step in `## Steps` (the one
+ * naming project.md / map.md) is ticked. The human has nothing to tick (an old "review the map" step no longer blocks).
+ * It never archives while a file is missing, and never while it has an unanswered `## Q1 — ...` question (the same rule as
+ * the Questions page and the auto-archive: hasOpenQuestions in server/archive.mjs), because `_archive/` is never listed and
+ * the question would vanish.
  */
 export function archiveSetup(inboxDir, file, repoPath) {
-  if (!file) return false;
-  const c = stepCounts(file.text);
-  return c.total > 0 && c.done === c.total ? archiveSetupFile(inboxDir, repoPath) : false;
-}
-
-/** POST /api/p/:id/setup/done: the human says the setup is finished. */
-export function finishSetup(repoPath) {
-  repoRoot(repoPath);
-  return { archived: archiveSetupFile(path.join(repoPath, PROTOCOL_DIR, "inbox"), repoPath) };
+  if (!file || !repoPath) return false;
+  const ai = stepsOf(file.text).filter(isAiStep);
+  if (!(ai.length > 0 && ai.every((s) => s.done))) return false;
+  if (hasOpenQuestions(file.text, true)) return false;
+  try {
+    const root = repoRoot(repoPath);
+    for (const f of ["project.md", "map.md"]) if (readPlain(safePath(root, [PROTOCOL_DIR, f])) == null) return false;
+  } catch { return false; }
+  return archiveSetupFile(inboxDir, repoPath);
 }

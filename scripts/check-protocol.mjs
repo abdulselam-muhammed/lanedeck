@@ -30,5 +30,11 @@ for (const s of fs.readdirSync(path.join(ROOT, "plugin/skills"))) {
   const t = read(`plugin/skills/${s}/SKILL.md`);
   if (/^disable-model-invocation:\s*true/m.test(t) && /Use when/i.test(/^description:.*$/m.exec(t)?.[0] ?? "")) problems.push(`plugin/skills/${s}: description says "Use when" but the model cannot invoke it`);
 }
+// Protocol 1.2 rules: questions come with options and a suggestion; the map is kept current by the agents (subagents report "Map changes:").
+const QUESTION_RULE = ["**Options:**", "**Suggested:**"], MAP_RULE = ["Map changes:"];
+const need = (f, parts) => { const t = read(f); for (const p of parts) if (!t.includes(p)) problems.push(`${f}: does not mention "${p}"`); };
+for (const f of ["docs/PROTOCOL.md", "plugin/skills/report/SKILL.md", "plugin/skills/answers/SKILL.md", "plugin/skills/init/SKILL.md", "templates/setup-prompt.txt", "templates/AGENTS-block.md"]) need(f, QUESTION_RULE);
+for (const f of ["docs/PROTOCOL.md", "plugin/skills/report/SKILL.md", "plugin/skills/map/SKILL.md", "plugin/skills/init/SKILL.md", "templates/setup-prompt.txt", "templates/AGENTS-block.md", "plugin/README.md"]) need(f, MAP_RULE);
+for (const f of ["plugin/hooks/hooks.json", "plugin/scripts/subagent-map-changes.mjs"]) if (!fs.existsSync(path.join(ROOT, f))) problems.push(`${f}: missing`);
 if (problems.length) { console.error(problems.join("\n") + `\n${problems.length} protocol problem(s)`); process.exit(1); }
 console.log(`protocol ok: ${STATES.length} states agree across the dashboard, protocol, prompt and skills`);

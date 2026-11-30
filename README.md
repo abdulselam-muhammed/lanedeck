@@ -50,6 +50,17 @@ A GitHub row says what actually happened on the thread ("bob merged #12", "carol
 
 ![lanedeck Inbox](https://raw.githubusercontent.com/abdulselam-muhammed/lanedeck/main/docs/screenshots/inbox.png)
 
+## What's new in 0.2.3
+
+- Agents that handed their report back show as done (100%), even if they are nudged or stopped afterwards; "stopped before finishing" is kept for agents that never handed back, and an agent resumed after its hand-back is judged as usual. A repeated action (several hand-backs) shows once with its count.
+- The Branch column shows the branch an agent actually worked on (its worktree, from its own edits and `git -C` / `cd` commands) and marks a guess "from session".
+- The merge board no longer fails when a PR's branch is deleted between reading the list and fetching.
+- Phone widths: the inbox file page no longer overflows sideways, tab bars scroll inside themselves, and dialogs stay fully visible down to 320px.
+- Setup: the setup file finishes by itself once the AI has written `project.md` and `map.md`; there is no "review the map" step for you any more, and the file stays in the inbox (with its questions on the Questions page) while a question is unanswered.
+- Content languages: when none are set, a project uses English plus the dashboard's interface language (`[en, ar]` for an Arabic dashboard), so questions and the map show in your language.
+- New rules for AI agents, written into the protocol, the setup prompt, the AGENTS.md / CLAUDE.md block and the plugin skills: every question comes with **Options** and a **Suggested** answer (the Questions page shows it, with a one-click "copy Q1: A"), and agents keep the work map current (subagents report `Map changes:`, the parent applies them as each one finishes). The plugin adds a `SubagentStop` hook that reminds a subagent that changed something to report its map changes.
+- Existing projects get these rules too: the dashboard refreshes an unchanged `.lanedeck/PROTOCOL.md` and the lanedeck block in AGENTS.md / CLAUDE.md to the current version, and offers an Update button (with a backup) when you edited them. It never touches a file mid-rebase or merge, never downgrades rules written by a newer lanedeck, and can be turned off per project ("Keep the lanedeck rules current by itself" in Settings → Projects).
+
 ## What's new in 0.2.2
 
 - GitHub notifications now describe what actually happened (merged, closed, reopened, comment, review and so on). Only real @mentions count as mentions, your own actions show as "You..." and are hidden by default, every notification type is handled, and there is a new optional "Other" section.
@@ -151,7 +162,7 @@ lanedeck follows the work of each project through a small folder of plain Markdo
   inbox/        git-ignored; one task file per task, with steps and questions
 ```
 
-The human and the AI write these files; the dashboard reads them and, only after you confirm, writes the setup files (`PROTOCOL.md`, `inbox/00-setup.md`, a line in `.gitignore`, and an optional block in `AGENTS.md` or `CLAUDE.md`). The full contract is in [docs/PROTOCOL.md](https://github.com/abdulselam-muhammed/lanedeck/blob/main/docs/PROTOCOL.md).
+The human and the AI write these files; the dashboard reads them and, only after you confirm, writes the setup files (`PROTOCOL.md`, `inbox/00-setup.md`, a line in `.gitignore`, and an optional block in `AGENTS.md` or `CLAUDE.md`). Later lanedeck versions keep `PROTOCOL.md` and the marked block current (an untouched old copy is refreshed by itself; a copy you edited is only replaced when you press "Update"). The full contract is in [docs/PROTOCOL.md](https://github.com/abdulselam-muhammed/lanedeck/blob/main/docs/PROTOCOL.md).
 
 ## Use with your AI
 

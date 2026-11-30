@@ -1,5 +1,6 @@
 "use client";
 import React, { useState } from "react";
+import { withoutSuggested } from "../../../server/question.mjs";
 import { inline, md } from "@/lib/inbox/markdown";
 import { hrefOf, InboxFile, openQuestions, Question } from "@/lib/inbox/model";
 import { useInbox } from "./InboxContext";
@@ -7,7 +8,7 @@ import { Icon } from "./IconSprite";
 import { Card, CardHead, CountBadge, Empty, MoreLink, PageHeader } from "./bits";
 import { useProject, useT } from "@/context/ConfigContext";
 
-export function CopyButton({ text, short }: { text: string; short?: boolean }) {
+export function CopyButton({ text, short, label, primary }: { text: string; short?: boolean; label?: string; primary?: boolean }) {
   const t = useT();
   const [done, setDone] = useState(false);
   return (
@@ -20,10 +21,10 @@ export function CopyButton({ text, short }: { text: string; short?: boolean }) {
           setTimeout(() => setDone(false), 1200);
         } catch {}
       }}
-      className="ms-auto inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-card px-3 text-theme-xs font-medium text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/[0.03]"
+      className={`${primary ? "" : "ms-auto "}inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-card px-3 text-theme-xs font-medium text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/[0.03]`}
     >
       <Icon name={done ? "check" : "copy"} className="s14" />
-      <span>{done ? t("inbox.q.copied") : short ? t("inbox.q.copy") : t("inbox.q.copyId", { id: text })}</span>
+      <span>{done ? t("inbox.q.copied") : label ?? (short ? t("inbox.q.copy") : t("inbox.q.copyId", { id: text }))}</span>
     </button>
   );
 }
@@ -31,7 +32,10 @@ export function CopyButton({ text, short }: { text: string; short?: boolean }) {
 /** One open question: an amber TailAdmin card with its id, a copy button for answering by id, and its body. */
 export function QuestionCard({ f, q }: { f: InboxFile; q: Question }) {
   const { freshQ } = useInbox();
+  const t = useT();
   const isNew = freshQ.has(f.name + "|" + q.id);
+  const sg = q.suggested;
+  const body = sg ? withoutSuggested(q.lines.slice(1)) : q.lines.slice(1);
   return (
     <section
       className={`panel-smoke my-3 rounded-xl border bg-card px-3 pb-3 shadow-theme-xs ${isNew ? "border-gray-400 dark:border-gray-500" : "border-line"}`}
@@ -43,7 +47,18 @@ export function QuestionCard({ f, q }: { f: InboxFile; q: Question }) {
         <span className="min-w-0 flex-[1_1_240px]" dangerouslySetInnerHTML={{ __html: inline(q.title.replace(/^[A-Z]{1,8}\d{1,3}\s*[—–-]?\s*/, "")) }} />
         <CopyButton text={q.id + ":"} />
       </h2>
-      <div className="md-doc" dangerouslySetInnerHTML={{ __html: md(q.lines.slice(1).join("\n")) }} />
+      <div className="md-doc" dangerouslySetInnerHTML={{ __html: md(body.join("\n")) }} />
+      {sg && (
+        <div className="mt-2 flex flex-wrap items-center gap-2.5 rounded-lg border border-line bg-strip px-3 py-2">
+          <span className="min-w-0 flex-[1_1_240px] text-theme-sm text-gray-800 dark:text-white/90">
+            <strong className="font-semibold">{t("inbox.q.suggested")}: </strong>
+            {sg.option && <span dir="ltr" className="mono font-semibold">{sg.option}</span>}
+            {sg.option && sg.text ? " — " : ""}
+            <span dir="auto" dangerouslySetInnerHTML={{ __html: inline(sg.text) }} />
+          </span>
+          {sg.option && <CopyButton primary text={q.id + ": " + sg.option} />}
+        </div>
+      )}
     </section>
   );
 }

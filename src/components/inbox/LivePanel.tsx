@@ -80,6 +80,8 @@ export function ProgressCard({ n }: { n: TreeNode }) {
           ) : (
             <span className="prog-word">{stopped ? t("inbox.live.stopped") : finished ? t("inbox.live.done") : t("inbox.live.unknown")}</span>
           )}
+          {/* done, but stopped from outside after the hand-back: a note, never "halted before finishing" */}
+          {finished && a.stoppedAfterHandback && <span className="prog-note">{t("inbox.live.stoppedAfterHandback")}</span>}
         </div>
         <div
           className={`prog-track${known ? "" : " indet"}`}
@@ -193,6 +195,7 @@ export function Acts({ a }: { a: Agent }) {
                 <b className="tn" title={x.tool}>
                   {actName(x.tool)}
                 </b>
+                {typeof x.n === "number" && x.n > 1 && <span className="n">{t("inbox.live.times", { n: x.n })}</span>}
                 {x.desc && (
                   <span className="d" dir="auto" title={x.desc}>
                     {x.desc}
@@ -274,7 +277,7 @@ export default function AgentSide({ n, subHref }: { n: TreeNode; subHref?: (n: T
           [t("inbox.live.status"), <Chip key="c" n={n} />, false],
           a.model ? ["model", a.model, true] : null,
           a.type && a.type !== "general-purpose" ? [t("inbox.live.type"), a.type, true] : null,
-          a.branch ? [t("inbox.live.branch"), a.branch, true] : null,
+          a.branch ? [t("inbox.live.branch"), a.branchSource === "session" ? <>{a.branch} <span className="text-muted">({t("inbox.live.fromSession")})</span></> : a.branch, true] : null,
           [t(a.state === "run" ? "inbox.live.runningSince" : "inbox.live.startedOrResumed"), <RelTime key="s" at={a.startedAt} />, false],
           [t("inbox.live.lastActivity"), <RelTime key="l" at={a.lastAt} />, false],
           [t("inbox.live.id"), a.id, true],

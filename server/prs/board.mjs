@@ -12,6 +12,7 @@ import path from 'node:path';
 import { killTree, safeSpawn } from '../platform.mjs';
 import { EventEmitter } from 'node:events';
 import { WebSocketServer } from 'ws';
+import { fetchSkippingMissing } from './fetchrefs.mjs';
 
 import config from '../config.mjs';
 import { spend, usedUpText } from '../budget.mjs';
@@ -423,9 +424,12 @@ export function makeBoard(P) {
         const bases = [...new Set(stale.map((p) => p.base))];
         const specs = bases.map((b) => `+refs/heads/${b}:refs/viewer/base/${b}`);
         specs.push(...stale.map((p) => `+refs/pull/${p.number}/head:refs/viewer/pr/${p.number}`));
-        const f = await run(GIT, ['-C', HUB, 'fetch', '--quiet', '--no-tags', 'origin', ...specs], { timeout: 180000 });
+        // A ref deleted since the PR list was read (merged/closed meanwhile) is skipped, not a page-wide error.
+        const { res: f, missing } = await fetchSkippingMissing((sp) => run(GIT, ['-C', HUB, 'fetch', '--quiet', '--no-tags', 'origin', ...sp], { timeout: 180000 }), specs);
         if (f.code !== 0) { this.error = `git fetch: ${f.err.trim().split('\n').pop()}`; return; }
+        const gone = new Set(missing.map((x) => x.replace(/^[+]/, '').split(':')[0]));
         for (const p of stale) {
+          if (gone.has(`refs/heads/${p.base}`) || gone.has(`refs/pull/${p.number}/head`)) continue; // no local data for this PR
           const baseSha = (await run(GIT, ['-C', HUB, 'rev-parse', `refs/viewer/base/${p.base}`])).out.trim();
           const r = await run(GIT, ['-C', HUB, 'merge-tree', '--write-tree', '--name-only', '--no-messages', `refs/viewer/base/${p.base}`, `refs/viewer/pr/${p.number}`]);
           // exit 1 = conflicts: line 1 is the tree, then one conflicted file per line.

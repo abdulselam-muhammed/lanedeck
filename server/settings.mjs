@@ -18,7 +18,8 @@ import { execFile } from "node:child_process";
 import { bin, isWin, killTree, safeSpawn } from "./platform.mjs";
 import { checkSettings, configPath, getConfig, projectById, readUserFile, reloadConfig, publicConfig, remoteAuthProblem } from "./config.mjs";
 import { changeHidden } from "./hiddenagents.mjs";
-import { addInstructions, doSetup, finishSetup, setupStatus } from "./setup.mjs";
+import { addInstructions, doSetup, setupStatus } from "./setup.mjs";
+import { protocolUpdate, updateProtocol } from "./protocol-update.mjs";
 
 const MAX_BODY = 512 * 1024;
 const MAX_BACKUPS = 20;
@@ -255,10 +256,10 @@ export function createSettings({ port, broadcast, refresh = async () => {}, relo
 
   async function handle(req, res, url, pid) {
     const p = url.pathname;
-    const route = p === "/api/settings" ? "settings" : p === "/api/settings/token" ? "token" : p === "/api/setup" ? "setup" : p === "/api/setup/instructions" ? "instructions" : p === "/api/setup/done" ? "done" : p === "/api/devices" ? "devices" : p === "/api/devices/test" ? "test" : p === "/api/projects/detect" ? "detect" : p === "/api/agents/hidden" ? "hidden" : null;
+    const route = p === "/api/settings" ? "settings" : p === "/api/settings/token" ? "token" : p === "/api/setup" ? "setup" : p === "/api/setup/instructions" ? "instructions" : p === "/api/setup/protocol" ? "protocolRules" : p === "/api/devices" ? "devices" : p === "/api/devices/test" ? "test" : p === "/api/projects/detect" ? "detect" : p === "/api/agents/hidden" ? "hidden" : null;
     if (!route) return false;
     const method = req.method || "GET";
-    const allowed = { settings: ["GET", "PUT"], token: ["PUT"], devices: ["GET"], test: ["POST"], detect: ["POST"], hidden: ["POST"], setup: ["GET", "POST"], instructions: ["POST"], done: ["POST"] }[route];
+    const allowed = { settings: ["GET", "PUT"], token: ["PUT"], devices: ["GET"], test: ["POST"], detect: ["POST"], hidden: ["POST"], setup: ["GET", "POST"], instructions: ["POST"], protocolRules: ["POST"] }[route];
     if (!allowed.includes(method)) return send(res, 405, { error: "method not allowed" }), true;
     const refused = guard(req, method !== "GET");
     if (refused) return send(res, refused[0], { error: refused[1] }), true;
@@ -313,18 +314,18 @@ export function createSettings({ port, broadcast, refresh = async () => {}, relo
         if (!ALIAS_RE.test(alias)) return send(res, 400, { error: "sshAlias must be an ssh config alias ([\\w][\\w.@-]{0,63})" }), true;
         return send(res, 200, await probeSsh(alias)), true;
       }
-      if (route === "setup" || route === "instructions" || route === "done") {
+      if (route === "setup" || route === "instructions" || route === "protocolRules") {
         // "Set up lanedeck in this project" (server/setup.mjs): the project is the /api/p/<id>/ one, its folder comes from the config.
         const proj = projectById(pid);
         if (!proj) return send(res, 404, { error: "unknown project" }), true;
         const lang = getConfig().ui.lang;
-        if (route === "setup" && method === "GET") return send(res, 200, setupStatus(proj.repoPath, lang, proj.languages)), true;
+        if (route === "setup" && method === "GET") return send(res, 200, { ...setupStatus(proj.repoPath, lang, proj.languages), protocolUpdate: protocolUpdate(proj.repoPath, { auto: proj.autoUpdateRules !== false }) }), true;
         const body = (await readBody(req)) || {};
-        const out = route === "done" ? finishSetup(proj.repoPath) : route === "setup"
+        const out = route === "protocolRules" ? { updated: updateProtocol(proj.repoPath, { confirmEdited: body.confirmEdited === true }) } : route === "setup"
           ? doSetup(proj.repoPath, lang, { gitignore: body.gitignore !== false, languages: proj.languages })
           : addInstructions(proj.repoPath, Array.isArray(body.files) ? body.files.map(String) : [], { create: body.create === true });
         await refresh(pid).catch(() => {});
-        return send(res, 200, { ok: true, ...out, status: setupStatus(proj.repoPath, lang, proj.languages) }), true;
+        return send(res, 200, { ok: true, ...out, status: { ...setupStatus(proj.repoPath, lang, proj.languages), protocolUpdate: protocolUpdate(proj.repoPath) } }), true;
       }
       if (route === "hidden") {
         const body = (await readBody(req)) || {};
@@ -336,7 +337,7 @@ export function createSettings({ port, broadcast, refresh = async () => {}, relo
         return send(res, r.status, r.body), true;
       }
     } catch (e) {
-      return send(res, e.status || 500, { error: e.message || "error" }), true;
+      return send(res, e.status || 500, { error: e.message || "error", ...(e.code === "edited" ? { code: "edited" } : {}) }), true;
     }
     return false;
   }

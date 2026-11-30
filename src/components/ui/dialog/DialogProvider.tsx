@@ -87,12 +87,12 @@ function Dialog({ kind, opts, onSettle }: { kind: "confirm" | "notice"; opts: Di
     : { disc: "bg-strip text-brand-600 dark:text-brand-300", ring: "border-line" };
 
   return (
-    <div className="fixed inset-0 z-99999 flex items-center justify-center overflow-y-auto p-4">
+    <div className="fixed inset-y-0 start-0 z-99999 flex w-screen max-w-full items-center justify-center overflow-x-hidden overflow-y-auto p-4">
       <div className="fixed inset-0 bg-gray-950/50 backdrop-blur-[6px]" onClick={() => onSettle(false)} aria-hidden="true" />
       <div
         ref={ref} role={isConfirm ? "alertdialog" : "dialog"} aria-modal="true" aria-labelledby={titleId} aria-describedby={opts.body ? bodyId : undefined}
         onKeyDown={onKeyDown}
-        className={`relative w-full max-w-[440px] rounded-2xl border bg-[var(--pop)] p-5 shadow-[0_0_44px_var(--glow),0_18px_48px_rgb(0_0_0/.28)] sm:p-6 ${tone.ring}`}
+        className={`relative w-full max-w-[min(440px,calc(100vw-2rem))] rounded-2xl border bg-[var(--pop)] p-5 shadow-[0_0_44px_var(--glow),0_18px_48px_rgb(0_0_0/.28)] sm:p-6 ${tone.ring}`}
       >
         <div className="flex items-start gap-3.5">
           <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${tone.disc}`}>

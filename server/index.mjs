@@ -149,7 +149,7 @@ const server = createServer(async (req, res) => {
     if (url.pathname === "/api/load" && ((await remote.handle(req, res, url)) || (await load.handle(req, res, url)))) return;
     if ((url.pathname === "/api/settings" || url.pathname === "/api/settings/token" || url.pathname === "/api/devices" || url.pathname.startsWith("/api/devices/") || url.pathname === "/api/projects/detect" || url.pathname === "/api/agents/hidden") && (await settings.handle(req, res, url))) return;
     // setup writes into a project: only through the explicit /api/p/<id>/setup form, never the first-project alias
-    if ((url.pathname === "/api/setup" || url.pathname === "/api/setup/instructions" || url.pathname === "/api/setup/done") && url !== url0 && (await settings.handle(req, res, url, pid))) return;
+    if ((url.pathname === "/api/setup" || url.pathname === "/api/setup/instructions" || url.pathname === "/api/setup/protocol") && url !== url0 && (await settings.handle(req, res, url, pid))) return;
     if (req.method === "GET" && url.pathname === "/api/config") return json(res, publicConfig());
     if (req.method === "GET" && url.pathname === "/api/snapshot") return json(res, await inbox.getInbox(pid).quickSnapshot());
     if (req.method === "GET" && url.pathname === "/api/branch") return json(res, await inbox.getInbox(pid).branchAnswer(url.searchParams.has("pull")));

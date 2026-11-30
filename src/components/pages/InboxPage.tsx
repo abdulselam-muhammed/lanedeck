@@ -94,7 +94,7 @@ function AgentsInbox() {
 
  const showList = wide || !selected;
  const sideApart = xwide && !flowMode && !!n;
- const cols = !wide ? "" : sideApart ? "xl:grid-cols-[340px_minmax(0,1fr)_320px]" : "xl:grid-cols-[320px_minmax(0,1fr)]";
+ const cols = !wide ? "grid-cols-[minmax(0,1fr)]" : sideApart ? "xl:grid-cols-[340px_minmax(0,1fr)_320px]" : "xl:grid-cols-[320px_minmax(0,1fr)]";
 
  if (!updatedAt) return <Empty icon="loader">{t("inbox.connecting")}</Empty>;
  return (

@@ -18,6 +18,7 @@ import config, { getConfig, projectById } from "./config.mjs";
 import { refund, spend } from "./budget.mjs";
 import { ts } from "./i18n/server.mjs";
 import { protocolDirName, protocolDir, readProtocol, questionsOf } from "./protocol.mjs";
+import { protocolUpdate } from "./protocol-update.mjs";
 import { archiveSetup } from "./setup.mjs";
 import { readPlainAsync, realRoot, unsafeReason } from "./safepath.mjs";
 import { cachedGet } from "./ghcache.mjs";
@@ -302,6 +303,70 @@ function scanTranscript(path, size) {
   return st;
 }
 
+/**
+ * What the transcript's rows say about the agent: its last step, its latest tool calls (a call repeated back to
+ * back is one entry with `n`), whether its last word was the hand-back, how many times it handed back at all
+ * (`handbacks`, with the last one's time), and whether it ended its turn without handing back.
+ * Exported for the unit test; nothing of the rows' content leaves here but short, safe lines.
+ */
+export function judgeRows(rows) {
+  let step = "";
+  const recent = []; // the latest tool calls, oldest first: { tool, desc, at, n }
+  let lastAssistant = null;
+  let lastAssistantAt = -1;
+  let lastInstructionAt = -1; // a message to the agent (not a tool result): it has work again
+  let handbacks = 0;
+  let lastHandbackAt = null;
+  let workAfterHandback = false; // a tool call after the last hand-back: it was resumed and works again
+  rows.forEach((r, i) => {
+    const content = r.message?.content;
+    if (r.type === "user") {
+      const text = typeof content === "string" ? content : Array.isArray(content) ? content.filter((b) => b.type === "text").map((b) => b.text).join("") : "";
+      if (text.trim()) lastInstructionAt = i;
+      return;
+    }
+    if (r.type !== "assistant" || !Array.isArray(content)) return;
+    lastAssistant = r;
+    lastAssistantAt = i;
+    const at = Date.parse(r.timestamp) || null;
+    for (const b of content) {
+      if (b.type === "text" && b.text?.trim()) step = oneLine(b.text);
+      else if (b.type === "tool_use" && typeof b.input?.description === "string" && b.name !== "SubagentHandback") step = oneLine(b.input.description);
+      if (b.type === "tool_use" && typeof b.name === "string") {
+        if (b.name === "SubagentHandback") { handbacks++; lastHandbackAt = at; workAfterHandback = false; }
+        else if (handbacks) workAfterHandback = true;
+        const desc = actionLine(b.name, b.input ?? {});
+        const prev = recent[recent.length - 1];
+        if (prev && prev.tool === b.name && prev.desc === desc) { prev.n++; prev.at = at ?? prev.at; continue; } // the same call again: ×n
+        recent.push({ tool: b.name, desc, at, n: 1 });
+        if (recent.length > RECENT) recent.shift();
+      }
+    }
+  });
+  const blocks = Array.isArray(lastAssistant?.message?.content) ? lastAssistant.message.content : [];
+  const pending = lastInstructionAt > lastAssistantAt;
+  const handedBack = !pending && blocks.some((b) => b.type === "tool_use" && b.name === "SubagentHandback");
+  // Ended its turn without handing back: it waits for a subagent, or (older agents) that was its answer.
+  const endedTurn = !pending && !handedBack && lastAssistant?.message?.stop_reason === "end_turn" && !blocks.some((b) => b.type === "tool_use");
+  return { handedBack, endedTurn, handbacks, lastHandbackAt, workAfterHandback, step, recent };
+}
+
+/**
+ * An agent's state from what its transcript and its parent's notes say. A report handed back counts as the
+ * end of the work: an agent stopped from outside after it, or left idle after it (a message after the hand-back
+ * it never took up), is "done", not "stopped" / "idle". Only an agent that never handed back can be stopped early.
+ * `stopped`: when it was stopped from outside, or null. `running`: it wrote within RUNNING_MS.
+ */
+export function agentState({ handedBack, endedTurn, handbacks = 0, workAfterHandback = false, stopped, running }) {
+  // Its last hand-back still ends the work only if it did nothing after it (a resumed agent is judged as usual).
+  const finished = handbacks > 0 && !workAfterHandback;
+  if (handedBack) return "done";
+  if (stopped) return finished ? "done" : "stopped";
+  if (endedTurn) return null; // waiting for a subagent, or done: liveAgents settles it from the children
+  if (running) return "run";
+  return finished ? "done" : "idle";
+}
+
 async function readAgent(path, session) {
   const info = await stat(path);
   const hit = parsed.get(path);
@@ -318,35 +383,6 @@ async function readAgent(path, session) {
   try {
     rows = tailRows(path);
   } catch {}
-  let step = "";
-  const recent = []; // the latest tool calls, oldest first: { tool, desc, at }
-  let lastAssistant = null;
-  let lastAssistantAt = -1;
-  let lastInstructionAt = -1; // a message to the agent (not a tool result): it has work again
-  rows.forEach((r, i) => {
-    const content = r.message?.content;
-    if (r.type === "user") {
-      const text = typeof content === "string" ? content : Array.isArray(content) ? content.filter((b) => b.type === "text").map((b) => b.text).join("") : "";
-      if (text.trim()) lastInstructionAt = i;
-      return;
-    }
-    if (r.type !== "assistant" || !Array.isArray(content)) return;
-    lastAssistant = r;
-    lastAssistantAt = i;
-    for (const b of content) {
-      if (b.type === "text" && b.text?.trim()) step = oneLine(b.text);
-      else if (b.type === "tool_use" && typeof b.input?.description === "string" && b.name !== "SubagentHandback") step = oneLine(b.input.description);
-      if (b.type === "tool_use" && typeof b.name === "string") {
-        recent.push({ tool: b.name, desc: actionLine(b.name, b.input ?? {}), at: Date.parse(r.timestamp) || null });
-        if (recent.length > RECENT) recent.shift();
-      }
-    }
-  });
-  const blocks = Array.isArray(lastAssistant?.message?.content) ? lastAssistant.message.content : [];
-  const pending = lastInstructionAt > lastAssistantAt;
-  const handedBack = !pending && blocks.some((b) => b.type === "tool_use" && b.name === "SubagentHandback");
-  // Ended its turn without handing back: it waits for a subagent, or (older agents) that was its answer.
-  const endedTurn = !pending && !handedBack && lastAssistant?.message?.stop_reason === "end_turn" && !blocks.some((b) => b.type === "tool_use");
   const result = {
     id,
     session,
@@ -355,13 +391,10 @@ async function readAgent(path, session) {
     type: meta.agentType ?? null,
     parent: meta.parentAgentId ?? null,
     depth: meta.spawnDepth ?? 1,
-    branch: await agentBranch(meta, rows),
+    ...(({ branch, source }) => ({ branch, branchSource: source }))(await agentBranch(meta, rows)),
     startedAt,
     lastAt: info.mtimeMs,
-    handedBack,
-    endedTurn,
-    step,
-    recent,
+    ...judgeRows(rows),
   };
   try {
     const sc = scanTranscript(path, info.size);
@@ -450,9 +483,10 @@ async function liveAgents(PROJECT, { windowMs = WINDOW_MS, cap = Infinity } = {}
     const n = notes.get(a.session).get(a.id);
     // Stopped from outside, and no activity of its own since (a resumed agent writes again and is judged as usual).
     a.stopped = !a.handedBack && n?.status === "killed" && a.lastAt <= n.at + 5e3 ? n.at : null;
+    // Stopped, but only after it had handed its report back: finished, with a note (never "stopped early").
+    a.stoppedAfterHandback = !!(a.stopped && a.handbacks > 0 && !a.workAfterHandback);
   }
-  for (const a of out)
-    a.state = a.handedBack ? "done" : a.stopped ? "stopped" : a.endedTurn ? null : now - a.lastAt < RUNNING_MS ? "run" : "idle";
+  for (const a of out) a.state = agentState({ ...a, running: now - a.lastAt < RUNNING_MS });
   // An agent that ended its turn while a subagent of its own still works is waiting for it, not finished.
   const working = (id, seen = new Set()) =>
     out.some((c) => c.parent === id && !seen.has(c.id) && (seen.add(c.id), c.state === "run" || working(c.id, seen)));
@@ -588,14 +622,15 @@ function createInbox(P) {
   // protocol mode without a restart.
   let PDIR = null, INBOX = P.inboxDir;
   const watchers = [];
+  const onChange = (_event, name) => { if (!String(name ?? "").endsWith(".tmp")) broadcast(); }; // our own temp files (replacePlain in server/safepath.mjs) must not trigger another snapshot
   function syncMode() {
     const d = protocolDir(P.repoPath);
     const inbox = d && !P.inboxExplicit ? join(d, "inbox") : P.inboxDir;
     if (d === PDIR && inbox === INBOX && watchers.length) return;
     PDIR = d; INBOX = inbox;
     for (const w of watchers.splice(0)) try { w.close(); } catch {}
-    try { watchers.push(watch(INBOX, { persistent: true }, () => broadcast())); } catch (error) { if (error?.code !== "ENOENT") console.error("cannot watch", INBOX, error.message); } // a folder that does not exist yet (new config) is not an error: the page already says so
-    if (PDIR) try { watchers.push(watch(PDIR, { persistent: true }, () => broadcast())); } catch (error) { console.error("cannot watch", PDIR, error.message); }
+    try { watchers.push(watch(INBOX, { persistent: true }, onChange)); } catch (error) { if (error?.code !== "ENOENT") console.error("cannot watch", INBOX, error.message); } // a folder that does not exist yet (new config) is not an error: the page already says so
+    if (PDIR) try { watchers.push(watch(PDIR, { persistent: true }, onChange)); } catch (error) { console.error("cannot watch", PDIR, error.message); }
   }
   const PROJECT = P.claudeProjectDir;
   const BRANCH = P.defaultBranch;
@@ -608,13 +643,14 @@ function createInbox(P) {
     syncMode();
     const own = PDIR && !P.inboxExplicit ? P.repoPath : null; // the inbox is the project's .lanedeck/inbox: check it from the repo down
     let [inbox, agents] = await Promise.all([inboxFiles(INBOX, !!PDIR, own), PROJECT ? liveAgents(PROJECT) : []]);
-    let protocol = PDIR ? await readProtocol(PDIR, inbox.files ?? [], inbox.skipped, P.languages) : undefined; // undefined: legacy mode, the snapshot is unchanged
+    let protocol = PDIR ? await readProtocol(PDIR, inbox.files ?? [], inbox.skipped, P.languages, getConfig().ui.lang) : undefined; // undefined: legacy mode, the snapshot is unchanged
     // The finished setup file archives itself (only that file; see server/setup.mjs).
     const setup = PDIR && (inbox.files ?? []).find((f) => f.name === "00-setup.md");
     if (setup && archiveSetup(INBOX, setup, P.repoPath)) {
       inbox = await inboxFiles(INBOX, true, own);
-      protocol = await readProtocol(PDIR, inbox.files ?? [], inbox.skipped, P.languages);
+      protocol = await readProtocol(PDIR, inbox.files ?? [], inbox.skipped, P.languages, getConfig().ui.lang);
     }
+    if (protocol && P.repoPath) protocol = { ...protocol, protocolUpdate: protocolUpdate(P.repoPath, { auto: P.autoUpdateRules !== false }) }; // out-of-date agent rules (untouched old copies are refreshed here)
     delete inbox.skipped;
     return { inbox: INBOX, ...inbox, agents: withProgress(inbox.files ?? [], agents), protocol, now: Date.now() };
   }

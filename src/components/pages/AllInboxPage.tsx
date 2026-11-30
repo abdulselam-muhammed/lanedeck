@@ -5,7 +5,7 @@
 // (/api/p/<id>/snapshot, read every 60 s); "unread" uses each project's own read marks in this browser.
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { contentLanguages, localizeText } from "../../../server/i18n/content.mjs";
+import { contentLanguages, defaultContentLanguages, localizeText } from "../../../server/i18n/content.mjs";
 import { PageHeader } from "@/components/inbox/bits";
 import { useInbox } from "@/components/inbox/InboxContext";
 import { useConfig, useProject, useT } from "@/context/ConfigContext";
@@ -28,7 +28,7 @@ function useAllFiles() {
         try {
           const r = await fetch(`/api/p/${encodeURIComponent(p.id)}/snapshot`, { cache: "no-store" });
           const snap = (await r.json()) as Snapshot;
-          const langs = contentLanguages(snap.protocol?.languages, p.languages ?? null);
+          const langs = contentLanguages(snap.protocol?.languages, p.languages ?? null, defaultContentLanguages(lang));
           const files = (snap.files || [])
             .map((f: RawFile) => parseFile({ ...f, text: localizeText(f.text, lang, langs), rawText: f.text }))
             .filter((f) => !isReadme(f))

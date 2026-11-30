@@ -56,6 +56,7 @@ const PROJECT_DEFAULTS = {
   boardFiles: [], // files whose conflicts are resolved by the reviewer, not by you
   holds: {}, // { "123": "why this PR is frozen" } (seed of data/prs/holds.json)
   autoArchiveDays: null, // null = off; N = once a day (and at start) move inbox files not modified for N days into <inbox>/.archive/ (never ones with an unanswered question)
+  autoUpdateRules: true, // false: do not refresh .lanedeck/PROTOCOL.md and the AGENTS/CLAUDE block by itself (the notice and its Update button still work)
   languages: null, // content languages, e.g. ["en", "ar"]: the AI writes every human-facing text in all of them (project.md front matter wins)
   profile: null, // name of a profile folder (<configDir>/profiles/<name>/ or the built-in profiles/<name>/) with project-specific text
   // How the reviewer's comments are read (regex sources, case-insensitive): fail/ask = "needs work from us", pass = "approved, not a request".
@@ -154,6 +155,7 @@ function validate(c) {
     need(strOrNull(p.repoPath) && strOrNull(p.inboxDir) && strOrNull(p.claudeProjectDir) && strOrNull(p.me) && strOrNull(p.gateCheck) && strOrNull(p.profile), k, "path, login, gateCheck and profile fields must be a string or null");
     need(isStr(p.defaultBranch) && /^[\w./-]+$/.test(p.defaultBranch), `${k}.defaultBranch`, "must be a branch name");
     need(p.autoArchiveDays == null || (Number.isInteger(p.autoArchiveDays) && p.autoArchiveDays >= 1 && p.autoArchiveDays <= 3650), `${k}.autoArchiveDays`, "must be null (off) or a whole number of days, 1-3650");
+    need(p.autoUpdateRules == null || typeof p.autoUpdateRules === "boolean", `${k}.autoUpdateRules`, "must be true or false");
     need(p.profile == null || /^[\w-]+$/.test(p.profile), `${k}.profile`, "must be a profile folder name (letters, digits, dashes)");
     need(p.languages == null || (Array.isArray(p.languages) && p.languages.length > 0 && p.languages.every((l) => l === "en" || l === "ar")), `${k}.languages`, 'must be null or a list of "en" / "ar"');
     need(Array.isArray(p.reviewers) && p.reviewers.every((r) => isObj(r) && isStr(r.login)), `${k}.reviewers`, "must be an array of { login, role }");

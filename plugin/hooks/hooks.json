@@ -1,0 +1,16 @@
+{
+  "description": "lanedeck: a subagent ends its report with a Map changes section so the parent session can keep .lanedeck/map.md current",
+  "hooks": {
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/subagent-map-changes.mjs\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

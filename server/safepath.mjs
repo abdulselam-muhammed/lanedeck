@@ -100,3 +100,11 @@ export function mkdirSafe(root, rel) {
   }
   return safePath(root, rel);
 }
+
+/** Replace the content of an existing plain file (never through a symlink): written next to it, then renamed over it. */
+export function replacePlain(p, text) {
+  if (!isPlainFile(p)) throw unsafe(`${path.basename(p)} is not a regular file`);
+  const tmp = `${p}.${process.pid}.tmp`;
+  createPlain(tmp, text);
+  try { fs.renameSync(tmp, p); } catch (e) { try { fs.unlinkSync(tmp); } catch { /* ignore */ } throw e; }
+}

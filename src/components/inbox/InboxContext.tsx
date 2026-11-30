@@ -1,7 +1,7 @@
 "use client";
 // The page's state (moved from the old index.html): the SSE snapshot, the tree, selection, filters,
 // collapsed state, unread tracking per file hash, new-question tracking, notifications, the default-branch check.
-import { contentLanguages, localizeText } from "../../../server/i18n/content.mjs";
+import { contentLanguages, defaultContentLanguages, localizeText } from "../../../server/i18n/content.mjs";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -123,7 +123,7 @@ function InboxProvider({ children, projectId }: { children: React.ReactNode; pro
   const [protocol, setProtocol] = useState<Protocol | null>(null);
   // Content languages (protocol 1.1): translation lines in the files resolve to the interface language.
   const lang = cfg.ui.lang;
-  const langs = useMemo(() => contentLanguages(protocol?.languages, cfg.project.languages ?? null), [protocol?.languages, cfg.project.languages]);
+  const langs = useMemo(() => contentLanguages(protocol?.languages, cfg.project.languages ?? null, defaultContentLanguages(lang)), [protocol?.languages, cfg.project.languages, lang]);
   const langRef = useRef({ lang, langs });
   langRef.current = { lang, langs };
   const protocolL = useMemo<Protocol | null>(
