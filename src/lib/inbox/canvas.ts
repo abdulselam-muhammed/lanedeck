@@ -4,6 +4,7 @@
 // Per viewer and per file: the cards the user moved (flowLayout, by stage title), zoom/pan (flowView), folds (flowNest).
 // React renders the shell (components/inbox/FlowCanvas.tsx); this module owns the board inside it.
 import { Flow, flowT, stageCardHtml } from "./flow";
+import { fitX, stageX } from "./flowgrid.mjs";
 import { objOf, store } from "./model";
 
 const CV = { W: 360, GX: 76, GY: 100, MIN: 0.25, MAX: 2.5, TOP: 60, PAD: 32, HY: 25 };
@@ -13,6 +14,8 @@ let flowNest: Record<string, any> = {};
 let loaded = false;
 let cv: any = null;
 const clampK = (k: number) => Math.min(CV.MAX, Math.max(CV.MIN, k));
+/** The canvas follows the interface direction: stage 1 on the left in English, on the right in Arabic. */
+const isRtl = () => getComputedStyle(cv.vp).direction === "rtl";
 const reduceMotion = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function stageKeys(stages: Flow["stages"]) {
@@ -144,15 +147,16 @@ function scheduleLayout() {
     layout();
   });
 }
-// The automatic layout: stages in order from the right (RTL), wrapping into rows of cv.cols.
+// The automatic layout: stages in reading order (from the left in LTR, from the right in RTL), wrapping into rows of cv.cols.
 function autoPositions() {
   const n = cv.order.length,
     cols = Math.max(1, Math.min(cv.cols || 1, n)),
+    rtl = isRtl(),
     out: { x: number; y: number }[] = [];
   let y = 0;
   for (let r = 0; r * cols < n; r++) {
     const row = cv.order.slice(r * cols, r * cols + cols);
-    row.forEach((k: string, j: number) => out.push({ x: (cols - 1 - j) * (CV.W + CV.GX), y }));
+    row.forEach((k: string, j: number) => out.push({ x: stageX(j, cols, CV.W + CV.GX, rtl), y }));
     y += Math.max(...row.map((k: string) => cv.cards.get(k).h)) + CV.GY;
   }
   return out;
@@ -245,7 +249,7 @@ function linkSvg(a: any, b: any, st: string) {
     d = elbowV(x1, y1, x2, bB + AH, m);
     tip = `${x2 - 5},${bB + AH + 1} ${x2 + 5},${bB + AH + 1} ${x2},${bB}`;
   } else if (bR <= a.x - 16) {
-    // to the left: the reading direction
+    // to the left: the reading direction in RTL
     x1 = a.x;
     y1 = a.y + CV.HY;
     const y2 = b.y + CV.HY,
@@ -253,7 +257,7 @@ function linkSvg(a: any, b: any, st: string) {
     d = elbowH(x1, y1, bR + AH, y2, m);
     tip = `${bR + AH + 1},${y2 - 5} ${bR + AH + 1},${y2 + 5} ${bR},${y2}`;
   } else if (b.x >= aR + 16) {
-    // to the right
+    // to the right: the reading direction in LTR
     x1 = aR;
     y1 = a.y + CV.HY;
     const y2 = b.y + CV.HY,
@@ -337,8 +341,8 @@ function fitBox(b: any, anim: boolean, maxK = 1) {
     aw = vw - 2 * pad,
     ah = vh - CV.TOP - pad;
   const k = clampK(Math.min(maxK, aw / b.w, ah / b.h));
-  // Too wide at the smallest zoom: keep the first stage (on the right) in view. Too tall: keep the top.
-  const x = b.w * k > aw ? vw - pad - (b.x + b.w) * k : (vw - b.w * k) / 2 - b.x * k;
+  // Too wide at the smallest zoom: keep the first stage in view. Too tall: keep the top.
+  const x = fitX(b, k, vw, pad, isRtl());
   const y = b.h * k > ah ? CV.TOP - b.y * k : CV.TOP + (ah - b.h * k) / 2 - b.y * k;
   setT(x, y, k, anim);
 }

@@ -25,7 +25,7 @@ export default function FlowCanvas({ file, flow }: { file: string; flow: Flow })
     if (mounted.current === file && patchCanvas(el, file, flow)) return;
     mountCanvas(el, file, flow);
     mounted.current = file;
-  }, [file, flow]);
+  }, [file, flow, cfg.ui.dir, cfg.ui.lang]); // Settings: a new direction turns the map round, a new language rewords the cards
   useEffect(
     () => () => {
       dropCanvas();

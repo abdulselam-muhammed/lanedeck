@@ -114,9 +114,9 @@ function LocalView({ selector }: { selector: React.ReactNode }) {
             <CardHead title={t("load.kernel.title")} desc={t("load.kernel.desc")} />
             <div className="grid gap-2 px-3 pb-3 text-theme-sm">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div><p className="text-theme-xs text-muted">Paged pool</p><p dir="ltr" className={`text-end mono text-lg font-semibold ${leak ? "text-error-600" : "text-gray-900 dark:text-white"}`}>{fmtGB(k.pagedMB)}</p></div>
-                <div><p className="text-theme-xs text-muted">Nonpaged pool</p><p dir="ltr" className="text-end mono text-lg font-semibold text-gray-900 dark:text-white">{fmtGB(k.nonpagedMB)}</p></div>
-                <div><p className="text-theme-xs text-muted">{t("load.kernel.procs")}</p><p dir="ltr" className="text-end mono text-lg font-semibold text-gray-900 dark:text-white">{fmtGB(k.procsWsMB)}</p></div>
+                <div><p className="text-theme-xs text-muted">Paged pool</p><p className={`mono text-lg font-semibold ${leak ? "text-error-600" : "text-gray-900 dark:text-white"}`}><bdi dir="ltr">{fmtGB(k.pagedMB)}</bdi></p></div>
+                <div><p className="text-theme-xs text-muted">Nonpaged pool</p><p className="mono text-lg font-semibold text-gray-900 dark:text-white"><bdi dir="ltr">{fmtGB(k.nonpagedMB)}</bdi></p></div>
+                <div><p className="text-theme-xs text-muted">{t("load.kernel.procs")}</p><p className="mono text-lg font-semibold text-gray-900 dark:text-white"><bdi dir="ltr">{fmtGB(k.procsWsMB)}</bdi></p></div>
                 <div><p className="text-theme-xs text-muted">{t("load.kernel.uptime")}</p><p className="mono text-lg font-semibold text-gray-900 dark:text-white">{k.uptimeS < 86400 ? t("load.hours", { n: (k.uptimeS / 3600).toFixed(1) }) : t("load.days", { n: (k.uptimeS / 86400).toFixed(1) })}</p></div>
               </div>
               <p className={leak ? "font-medium text-error-600" : "text-theme-xs text-muted"}>
