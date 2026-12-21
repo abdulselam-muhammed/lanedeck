@@ -256,6 +256,11 @@ A missing tool (`powershell.exe`, `wsl.exe`, `docker`, `ssh`) switches that one 
 | ![Runners](https://raw.githubusercontent.com/abdulselam-muhammed/lanedeck/main/docs/screenshots/runners.png) | ![Machine load](https://raw.githubusercontent.com/abdulselam-muhammed/lanedeck/main/docs/screenshots/load.png) |
 | ![Settings](https://raw.githubusercontent.com/abdulselam-muhammed/lanedeck/main/docs/screenshots/settings.png) | ![Skills](https://raw.githubusercontent.com/abdulselam-muhammed/lanedeck/main/docs/screenshots/skills.png) |
 | ![Your work](https://raw.githubusercontent.com/abdulselam-muhammed/lanedeck/main/docs/screenshots/your-work.png) | ![Your work, light](https://raw.githubusercontent.com/abdulselam-muhammed/lanedeck/main/docs/screenshots/your-work-light.png) |
+| ![Agents board](https://raw.githubusercontent.com/abdulselam-muhammed/lanedeck/main/docs/screenshots/agents-board.png) | ![Agent log](https://raw.githubusercontent.com/abdulselam-muhammed/lanedeck/main/docs/screenshots/agent-log.png) |
+| ![Git graph](https://raw.githubusercontent.com/abdulselam-muhammed/lanedeck/main/docs/screenshots/git-graph.png) | ![LD Code](https://raw.githubusercontent.com/abdulselam-muhammed/lanedeck/main/docs/screenshots/ld-code.png) |
+| ![Files map, 2D](https://raw.githubusercontent.com/abdulselam-muhammed/lanedeck/main/docs/screenshots/files-map.png) | ![Files map, 3D](https://raw.githubusercontent.com/abdulselam-muhammed/lanedeck/main/docs/screenshots/files-map-3d.png) |
+| ![Issues](https://raw.githubusercontent.com/abdulselam-muhammed/lanedeck/main/docs/screenshots/issues.png) | ![GitHub Projects board](https://raw.githubusercontent.com/abdulselam-muhammed/lanedeck/main/docs/screenshots/projects.png) |
+| ![Telegram](https://raw.githubusercontent.com/abdulselam-muhammed/lanedeck/main/docs/screenshots/telegram.png) |  |
 
 ## Roadmap
 
