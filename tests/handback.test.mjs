@@ -71,3 +71,28 @@ test("resumed after a hand-back and working again: judged as usual, not done (re
   assert.equal(again.workAfterHandback, false);
   assert.equal(agentState({ ...again, stopped: Date.parse(T), running: false }), "done"); // handed back again, then stopped
 });
+
+test("the whole-file pass counts hand-backs older than the tail (backlog 12)", async () => {
+  const { mkdtempSync, writeFileSync, appendFileSync, statSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { scanTranscript } = await import("../server/inbox.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "hb-"));
+  try {
+    const p = join(dir, "agent-a.jsonl");
+    const line = (blocks, ts = T) => JSON.stringify({ type: "assistant", timestamp: ts, message: { content: blocks } }) + "\n";
+    writeFileSync(p, line([tool("Bash", { command: "ls" })]) + line([handback()], "2026-11-27T11:00:00.000Z"));
+    let sc = scanTranscript(p, statSync(p).size);
+    assert.equal(sc.handbacks, 1);
+    assert.equal(sc.lastHandbackAt, Date.parse("2026-11-27T11:00:00.000Z"));
+    assert.equal(sc.workAfterHandback, false);
+    appendFileSync(p, line([tool("Edit", { file_path: "/w/a.ts" })]));
+    sc = scanTranscript(p, statSync(p).size); // incremental: only the new bytes
+    assert.equal(sc.handbacks, 1);
+    assert.equal(sc.workAfterHandback, true);
+    appendFileSync(p, line([handback()]));
+    sc = scanTranscript(p, statSync(p).size);
+    assert.equal(sc.handbacks, 2);
+    assert.equal(sc.workAfterHandback, false);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

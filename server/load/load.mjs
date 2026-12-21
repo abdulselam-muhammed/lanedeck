@@ -6,9 +6,9 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import config from "../config.mjs";
-import { usage as githubUsage } from "../budget.mjs";
 import { bin, createNodeSampler, features, hasWsl, isWin, killTree, safeSpawn } from "../platform.mjs";
 import { ts } from "../i18n/server.mjs";
+import { sendJsonTagged } from "../etag.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DISTRO = config.machine.wslDistro;
@@ -143,6 +143,7 @@ export function createLoad(opts = {}) {
     if (s.kernel) lastKernel = { pagedMB: s.kernel.pagedMB, nonpagedMB: s.kernel.nonpagedMB, uptimeS: s.kernel.uptimeS, at: s.t * 1000 };
     const kernel = lastKernel ? { ...lastKernel, procsWsMB: Math.round(s.procsWsMB ?? 0) } : null;
     view = { sample, groups: list, nodeCount: nodes.length, nodes, kernel };
+    try { opts.onSample?.(); } catch (e) { console.error("load sample hook", e.message); }
   }
 
   // ---- docker inside WSL, every 30 s (one wsl.exe call, killed by tree on timeout) ----
@@ -226,15 +227,16 @@ export function createLoad(opts = {}) {
   }
 
   const answer = () => {
-    if (!view) return { ready: false, features: features(), status, github: githubUsage(), machine: "local", machines: opts.machines?.() ?? [], thresholds: THRESHOLDS };
+    // Only what the pages read (issue #97): no GitHub budget here (the overview and Settings have it), no "machine" tag, a group without its kind.
+    if (!view) return { ready: false, features: features(), status, machines: opts.machines?.() ?? [], thresholds: THRESHOLDS };
     const a = analyse();
     return {
-      ready: true, machine: "local", machines: opts.machines?.() ?? [], now: Date.now(), thresholds: THRESHOLDS, current: view.sample,
+      ready: true, machines: opts.machines?.() ?? [], thresholds: THRESHOLDS, current: view.sample,
       history: history.map((h) => [h.t, h.cpu, h.ram, h.disk]),
       alert: { high: a.high, reasons: a.reasons, cause: a.cause, eta: a.eta },
       agents: { worktrees: a.agents, active: a.active },
-      nodeCount: view.nodeCount, groups: view.groups, kernel: view.kernel,
-      features: features(), status, github: githubUsage(),
+      nodeCount: view.nodeCount, groups: view.groups.map(({ kind, ...g }) => (void kind, g)), kernel: view.kernel,
+      features: features(), status,
       docker: { ...docker, containers: docker.containers.map((c) => ({ ...c, e2e: !!c.project && c.project !== "runner" })) },
       typical: TYPICAL,
     };
@@ -249,9 +251,10 @@ export function createLoad(opts = {}) {
   return {
     async handle(req, res, url) {
       if (req.method !== "GET" || url.pathname !== "/api/load") return false;
-      res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
-      res.end(JSON.stringify(answer()));
+      sendJsonTagged(req, res, answer());
       return true;
     },
+    /** The answer GET /api/load gives (the live channel pushes it: server/live/machine.mjs). */
+    answer,
   };
 }

@@ -17,11 +17,18 @@ import crypto from "node:crypto";
 import { execFile } from "node:child_process";
 import { bin, isWin, killTree, safeSpawn } from "./platform.mjs";
 import { checkSettings, configPath, getConfig, projectById, readUserFile, reloadConfig, publicConfig, remoteAuthProblem } from "./config.mjs";
+import { detectNow, detected, parseGithubRemote } from "./projectgit.mjs";
 import { changeHidden } from "./hiddenagents.mjs";
+import { focusAgent } from "./focus-agent.mjs";
+import { agentTranscript } from "./transcript.mjs";
+import { allAgents } from "./inbox.mjs";
 import { addInstructions, doSetup, setupStatus } from "./setup.mjs";
 import { protocolUpdate, updateProtocol } from "./protocol-update.mjs";
+import { keepTelegram } from "./telegram/http.mjs";
 
 const MAX_BODY = 512 * 1024;
+export const FOCUS_PATH = /^\/api\/agents\/([\w-]{1,80})\/focus$/; // POST: bring the agent's terminal window forward (server/focus-agent.mjs)
+export const TRANSCRIPT_PATH = /^\/api\/agents\/([\w-]{1,80})\/transcript$/; // GET: the agent's steps for its live view (server/transcript.mjs); local-only
 const MAX_BACKUPS = 20;
 const SECRET_KEY = /token|secret|password|passwd|api[-_]?key|credential/i;
 const MASK = "***";
@@ -152,11 +159,6 @@ function probeSsh(alias) {
   });
 }
 
-const parseRemote = (url) => {
-  const m = /github\.com[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i.exec(url.trim());
-  return m ? { owner: m[1], name: m[2] } : null;
-};
-
 /** The folder Claude Code keeps its transcripts in for a project path: ~/.claude/projects/<path, every non-alphanumeric char -> "-">. */
 const claudeDirFor = (p) => path.join(os.homedir(), ".claude", "projects", path.resolve(p).replace(/[^A-Za-z0-9]/g, "-")).replace(/\\/g, "/");
 
@@ -170,19 +172,13 @@ async function detectProject(raw) {
   const git = getConfig().tools.git, gh = getConfig().tools.gh;
   const top = await run(git, ["-C", p, "rev-parse", "--show-toplevel"]);
   if (top.code !== 0) return { status: 400, body: { error: "not a git repository" } };
-  const remoteUrl = await run(git, ["-C", p, "remote", "get-url", "origin"]);
-  const remote = remoteUrl.code === 0 ? parseRemote(remoteUrl.out) : null;
-  const repo = remote ? `${remote.owner}/${remote.name}` : null;
-  let branch = null, branchFrom = null;
-  const sym = await run(git, ["-C", p, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
-  if (sym.code === 0 && /^origin\/[\w./-]+$/.test(sym.out.trim())) { branch = sym.out.trim().slice(7); branchFrom = "git origin/HEAD"; }
-  if (!branch && repo) {
+  // The remote's own default branch (origin/HEAD, else ls-remote, else the GitHub API): never the branch checked out here (#106).
+  const found = await detectNow(top.out.trim() || p);
+  let repo = found.repo, branch = found.defaultBranch, branchFrom = found.from;
+  if (!repo) { const remoteUrl = await run(git, ["-C", p, "remote", "get-url", "origin"]); const r = remoteUrl.code === 0 ? parseGithubRemote(remoteUrl.out) : null; if (r) repo = r; } // insteadOf rewrites and other forms only git resolves
+  if (!branch && repo && repo !== found.repo) {
     const r = await run(gh, ["repo", "view", repo, "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name"], { timeout: 15000 });
-    if (r.code === 0 && BRANCH_RE.test(r.out.trim())) { branch = r.out.trim(); branchFrom = "gh repo view"; }
-  }
-  if (!branch) {
-    const cur = await run(git, ["-C", p, "branch", "--show-current"]);
-    if (cur.code === 0 && BRANCH_RE.test(cur.out.trim())) { branch = cur.out.trim(); branchFrom = "current branch"; }
+    if (r.code === 0 && BRANCH_RE.test(r.out.trim())) { branch = r.out.trim(); branchFrom = "gh"; }
   }
   let checks = [], checksError = null;
   if (repo && branch) {
@@ -203,11 +199,14 @@ async function detectProject(raw) {
   };
 }
 
+/** What each project folder's git says (repo, default branch and where it came from), for the "detected from git" hints in Settings -> Projects. */
+const detectedMap = () => Object.fromEntries(getConfig().projects.filter((p) => p.repoPath).map((p) => { const d = detected(p.repoPath); return [p.id, { repo: d.repo, defaultBranch: d.defaultBranch, from: d.from }]; }));
+
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 const PROXY_HEADERS = ["x-forwarded-for", "x-forwarded-host", "x-real-ip", "forwarded", "cf-connecting-ip", "cf-ray", "via"];
 
 /** @param {{ port: number, broadcast: (type: string, data: unknown) => void }} o */
-export function createSettings({ port, broadcast, refresh = async () => {}, reloaded = () => {} }) {
+export function createSettings({ port, broadcast, refresh = async () => {}, reloaded = () => {}, telegram = null }) {
   const csrf = crypto.randomBytes(24).toString("hex");
   const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
 
@@ -256,19 +255,23 @@ export function createSettings({ port, broadcast, refresh = async () => {}, relo
 
   async function handle(req, res, url, pid) {
     const p = url.pathname;
-    const route = p === "/api/settings" ? "settings" : p === "/api/settings/token" ? "token" : p === "/api/setup" ? "setup" : p === "/api/setup/instructions" ? "instructions" : p === "/api/setup/protocol" ? "protocolRules" : p === "/api/devices" ? "devices" : p === "/api/devices/test" ? "test" : p === "/api/projects/detect" ? "detect" : p === "/api/agents/hidden" ? "hidden" : null;
+    const route = p.startsWith("/api/telegram") && telegram ? "telegram" : p === "/api/settings" ? "settings" : p === "/api/settings/token" ? "token" : p === "/api/settings/csrf" ? "csrf" : p === "/api/setup" ? "setup" : p === "/api/setup/instructions" ? "instructions" : p === "/api/setup/protocol" ? "protocolRules" : p === "/api/devices" ? "devices" : p === "/api/devices/test" ? "test" : p === "/api/projects/detect" ? "detect" : p === "/api/agents/hidden" ? "hidden" : FOCUS_PATH.test(p) ? "focus" : TRANSCRIPT_PATH.test(p) ? "transcript" : null;
     if (!route) return false;
     const method = req.method || "GET";
-    const allowed = { settings: ["GET", "PUT"], token: ["PUT"], devices: ["GET"], test: ["POST"], detect: ["POST"], hidden: ["POST"], setup: ["GET", "POST"], instructions: ["POST"], protocolRules: ["POST"] }[route];
+    const allowed = { settings: ["GET", "PUT"], token: ["PUT"], csrf: ["GET"], devices: ["GET"], test: ["POST"], detect: ["POST"], hidden: ["POST"], focus: ["POST"], transcript: ["GET"], telegram: ["GET", "POST"], setup: ["GET", "POST"], instructions: ["POST"], protocolRules: ["POST"] }[route];
     if (!allowed.includes(method)) return send(res, 405, { error: "method not allowed" }), true;
     const refused = guard(req, method !== "GET");
     if (refused) return send(res, refused[0], { error: refused[1] }), true;
     try {
+      if (route === "telegram") { const r = await telegram.handle(method, p, method === "GET" ? null : await readBody(req), { writeConfig }); return send(res, r.status, r.body), true; }
       if (route === "settings" && method === "GET") {
         const check = checkSettings(readUserFile());
         const settings = check.ok ? check.settings : readUserFile();
-        return send(res, 200, { settings: redact(settings), csrf, path: configPath().replace(/\\/g, "/"), hasFile: fs.existsSync(configPath()), backups: backups(), invalid: check.ok ? null : check.message, accessToken: getConfig().server.accessToken }), true;
+        return send(res, 200, { settings: redact(settings), csrf, path: configPath().replace(/\\/g, "/"), hasFile: fs.existsSync(configPath()), backups: backups(), invalid: check.ok ? null : check.message, accessToken: getConfig().server.accessToken, detected: detectedMap() }), true;
       }
+      // the token alone, for the pages that only write (hide an agent, focus its window, set up a project): the same local-only
+      // guard as GET /api/settings, without sending them the whole config and the remote-access token
+      if (route === "csrf") return send(res, 200, { csrf }), true;
       if (route === "token") {
         // Rotate (or create) the remote-access token. Every browser that signed in with the old one has to use the new link.
         let user = {};
@@ -284,7 +287,7 @@ export function createSettings({ port, broadcast, refresh = async () => {}, relo
         const body = await readBody(req);
         let prev = {};
         try { prev = readUserFile(); } catch { /* a broken file is replaced */ }
-        const next = unmask(body, prev);
+        const next = keepTelegram(unmask(body, prev), prev); // the Telegram routes own projects[].telegram
         const check = checkSettings(next);
         if (!check.ok) return send(res, 400, { error: `${check.key}: ${check.message}`, key: check.key, message: check.message }), true;
         const remote = remoteAuthProblem(check.settings.server);
@@ -296,8 +299,8 @@ export function createSettings({ port, broadcast, refresh = async () => {}, relo
           const old = getConfig();
           const fresh = reloadConfig();
           try { reloaded(); } catch { /* best effort: removed projects stop polling */ }
-          // Everything but the UI strings was read once at start-up by the data side (watchers, board, ci).
-          const strip = (c) => JSON.stringify({ server: c.server, tools: c.tools, machine: c.machine, github: c.github, projects: c.projects });
+          // The server, tools, machine and GitHub sections were read once at start-up by the data side (ci, load); projects are rebuilt live.
+          const strip = (c) => JSON.stringify({ server: c.server, tools: c.tools, machine: c.machine, github: c.github }); // projects apply live (reloaded() rebuilds the instances that copied values, #106)
           restartRequired = strip(old) !== strip(fresh);
         } catch (e) { return send(res, 500, { error: `saved, but reloading failed: ${e.message}`, backup }), true; }
         broadcast("config", { at: Date.now(), uiChanged: before !== JSON.stringify(getConfig().ui), ui: publicConfig().ui });
@@ -327,6 +330,14 @@ export function createSettings({ port, broadcast, refresh = async () => {}, relo
         await refresh(pid).catch(() => {});
         return send(res, 200, { ok: true, ...out, status: { ...setupStatus(proj.repoPath, lang, proj.languages), protocolUpdate: protocolUpdate(proj.repoPath) } }), true;
       }
+      if (route === "focus") {
+        const r = await focusAgent(FOCUS_PATH.exec(p)[1], { agents: allAgents });
+        return send(res, r.status, r.body), true;
+      }
+      if (route === "transcript") {
+        const r = await agentTranscript(TRANSCRIPT_PATH.exec(p)[1], url.searchParams, { agents: allAgents });
+        return send(res, r.status, r.body), true;
+      }
       if (route === "hidden") {
         const body = (await readBody(req)) || {};
         return send(res, 200, { ok: true, hidden: changeHidden(body.action, body.ids) }), true;
@@ -341,5 +352,9 @@ export function createSettings({ port, broadcast, refresh = async () => {}, relo
     }
     return false;
   }
-  return { handle };
+  /** A request the local-only routes would answer (the live channel's transcript topic follows the same rule). */
+  const isLocal = (req) => !guard(req, false);
+  /** The same check as a Settings write (loopback, same origin, the CSRF token), for other local-only writes (LD Code's save). */
+  const writeGuard = (req) => guard(req, true);
+  return { handle, isLocal, writeGuard };
 }

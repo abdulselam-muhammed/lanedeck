@@ -1,7 +1,7 @@
 // i18n area: settings. Same keys in en and ar.
 export const en = {
   "settings.title": "Settings",
-  "settings.desc": "The deck's configuration. Saved to your config file (a backup is kept); no restart for the interface language.",
+  "settings.desc": "The deck's configuration. Saved to your config file (a backup is kept); the interface language and the projects apply at once, with no restart.",
   "settings.tab.general": "General",
   "settings.tab.devices": "Devices",
   "settings.tab.projects": "Projects",
@@ -102,6 +102,8 @@ export const en = {
   "settings.prj.checks": "Checks seen on the last commit",
   "settings.prj.id": "Id",
   "settings.prj.exists": "folder exists",
+  "settings.prj.fromGit": "detected from git",
+  "settings.prj.saveDetected": "Save to settings",
   "settings.prj.missing": "folder not found yet",
   "settings.mon.local": "This machine",
   "settings.mon.remote": "SSH machines",
@@ -146,7 +148,7 @@ export const en = {
   "settings.help.name": "Shown in the project switcher.",
   "settings.help.repo": "The GitHub repository the PR board reads, as owner/name.",
   "settings.help.path": "Your local clone; used for git fetch and conflict checks.",
-  "settings.help.branch": "The branch PRs target and the branch page follows.",
+  "settings.help.branch": "The branch PRs target and the branch page follows. Empty: the remote's default branch, read from git.",
   "settings.help.me": "Your GitHub login: PRs and comments from you are treated as yours.",
   "settings.help.reviewers": "People whose comments count as reviews. The first one is named in the interface.",
   "settings.help.lang": "The language of the interface. Applies at once, no restart.",
@@ -181,7 +183,7 @@ export const en = {
 };
 export const ar = {
   "settings.title": "الإعدادات",
-  "settings.desc": "إعدادات التطبيق. تنحفظ بملف الـ config (ونسخة احتياطية)؛ لغة الواجهة بدون restart.",
+  "settings.desc": "إعدادات التطبيق. تنحفظ بملف الـ config (ونسخة احتياطية)؛ لغة الواجهة والمشاريع تُطبَّق فوراً بدون restart.",
   "settings.tab.notifications": "الإشعارات",
   "settings.ntf.github": "إشعارات GitHub",
   "settings.ntf.githubHelp": "إشعارات GitHub الخاصة بك للـ repos المربوطة بمشاريعك، في تبويب GitHub في الصندوق. للقراءة فقط: لا يُعلَّم شيء كمقروء على GitHub.",
@@ -282,6 +284,8 @@ export const ar = {
   "settings.prj.checks": "الفحوصات على آخر commit",
   "settings.prj.id": "المعرّف",
   "settings.prj.exists": "المجلد موجود",
+  "settings.prj.fromGit": "مكتشف من git",
+  "settings.prj.saveDetected": "احفظ في الإعدادات",
   "settings.prj.missing": "المجلد غير موجود بعد",
   "settings.mon.local": "هذا الجهاز",
   "settings.mon.remote": "أجهزة SSH",
@@ -326,7 +330,7 @@ export const ar = {
   "settings.help.name": "يظهر في مبدّل المشاريع.",
   "settings.help.repo": "ريبو GitHub اللي تقرأه لوحة الدمج، بصيغة owner/name.",
   "settings.help.path": "نسختك المحلية؛ تُستخدم لـ git fetch وفحص التعارضات.",
-  "settings.help.branch": "الفرع اللي تستهدفه الـ PRs وتتابعه صفحة الفرع.",
+  "settings.help.branch": "الفرع اللي تستهدفه الـ PRs وتتابعه صفحة الفرع. إن تُرك فارغاً يُقرأ الفرع الافتراضي للريمو من git.",
   "settings.help.me": "حسابك على GitHub: الـ PRs والتعليقات منك تُعدّ لك.",
   "settings.help.reviewers": "الناس اللي تعليقاتهم تُعدّ مراجعات. أولهم يُذكر اسمه بالواجهة.",
   "settings.help.lang": "لغة الواجهة. تنطبق فورًا بدون restart.",

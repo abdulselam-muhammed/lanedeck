@@ -12,8 +12,14 @@ import * as settings from "./areas/settings.mjs";
 import * as setup from "./areas/setup.mjs";
 import * as mine from "./areas/mine.mjs";
 import * as notify from "./areas/notify.mjs";
+import * as git from "./areas/git.mjs";
+import * as issues from "./areas/issues.mjs";
+import * as agentsboard from "./areas/agentsboard.mjs";
+import * as telegram from "./areas/telegram.mjs";
+import * as code from "./areas/code.mjs";
+import * as ghprojects from "./areas/ghprojects.mjs";
 
-const AREAS = [common, layout, pages, prs, inbox, load, settings, setup, mine, notify];
+const AREAS = [common, layout, pages, prs, inbox, load, settings, setup, mine, notify, git, issues, agentsboard, telegram, code, ghprojects];
 export const DICT = { en: Object.assign({}, ...AREAS.map((a) => a.en)), ar: Object.assign({}, ...AREAS.map((a) => a.ar)) };
 
 /** Text direction that goes with a language, used when the config does not set ui.dir. */

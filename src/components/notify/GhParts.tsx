@@ -36,7 +36,7 @@ export function GhStateNote({ data, failed, compact }: { data: GhAnswer | null; 
       </Note>
     );
   if (c === "ratelimit") {
-    const when = data.state.resetAt ? new Date(data.state.resetAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : t("ntf.st.ratelimitSoon");
+    const when = data.state.resetAt ? new Date(data.state.resetAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : t("ntf.st.ratelimitSoon");
     return <Note tone="warning" icon="hourglass">{t("ntf.st.ratelimit", { when })}</Note>;
   }
   if (c === "scope" || c === "auth") return <FixNote data-code={c} text={t(c === "scope" ? "ntf.st.scope" : "ntf.st.auth")} run={t(c === "scope" ? "ntf.st.scope.run" : "ntf.st.auth.run")} cmd={c === "scope" ? GH_REFRESH_CMD : GH_LOGIN_CMD} hint={c === "scope" ? t("ntf.st.scope.hint") : null} />;
@@ -48,7 +48,7 @@ const GH_REFRESH_CMD = "gh auth refresh -h github.com -s notifications";
 const GH_LOGIN_CMD = "gh auth login -h github.com";
 
 /** A problem the user fixes in a terminal: what is wrong, the exact command in a copyable box, and an optional hint. */
-function FixNote({ text, run, cmd, hint, ...rest }: { text: string; run: string; cmd: string; hint: string | null; "data-code"?: string }) {
+export function FixNote({ text, run, cmd, hint, ...rest }: { text: string; run: string; cmd: string; hint: string | null; "data-code"?: string }) {
   const t = useT();
   const [done, setDone] = useState(false);
   const copy = async () => {

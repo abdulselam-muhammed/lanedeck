@@ -3,9 +3,10 @@
 // collapsible 220px side panel for the current project (switcher + its pages). On phones the activity bar
 // stays and the panel is a drawer. The panel collapse is remembered (laneDeck.panelCollapsed).
 import { useBranch, useConfig, useMark, useProject, useT } from "@/context/ConfigContext";
-import { useAllAgents } from "@/components/pages/AgentsPage";
+import { useRunningCount } from "@/lib/live/useMachine";
 import { tr } from "@/lib/settings";
 import React from "react";
+import { switchHref } from "@/lib/currentProject.mjs";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
@@ -16,7 +17,9 @@ import { Icon } from "@/components/inbox/IconSprite";
 import { useNotify } from "@/lib/notify/useNotify";
 import MineNotifier from "@/components/mine/MineNotifier";
 import { useMine } from "@/lib/mine/useMine";
+import { useTelegramState, type TgState } from "@/lib/telegram/useTelegramStatus";
 
+type NavSection = { id: string; label?: string; items: NavItem[] };
 type NavItem = { href: string; icon: string; label: string; match: (p: string) => boolean; pill?: React.ReactNode; tag?: string };
 
 /** The current project (name, base, glossary flag) from the config list. */
@@ -28,7 +31,7 @@ function useCurrentProject() {
 
 /** Top of the panel: the project in use; a menu lists every configured project, then «Add project» and «Manage projects». */
 function ProjectSwitcher() {
-  const { id, projects, onProjectPage } = useProject();
+  const { id, projects } = useProject();
   const { ui } = useConfig();
   const lang = ui.lang;
   const pathname = usePathname() || "/";
@@ -44,7 +47,6 @@ function ProjectSwitcher() {
     return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
   }, [menu]);
   const cur = projects.find((p) => p.id === id);
-  const section = onProjectPage ? (/^\/p\/[\w-]+(\/(?:questions|inbox|mine|prs|flow|branch|glossary))/.exec(pathname)?.[1] ?? "") : "";
   const initial = (cur?.name ?? "?").slice(0, 1).toUpperCase();
   const go = () => { setMenu(false); closeMobileSidebar(); };
   const itemCls = "flex items-center gap-2 px-2.5 py-1.5 text-theme-sm hover:bg-gray-50 dark:hover:bg-white/[0.04]";
@@ -70,7 +72,7 @@ function ProjectSwitcher() {
             {projects.map((p) => (
               <li key={p.id} role="option" aria-selected={p.id === id}>
                 <Link
-                  href={`/p/${p.id}${section}`}
+                  href={switchHref(pathname, p)}
                   onClick={go}
                   className={`${itemCls} ${p.id === id ? "font-semibold text-gray-900 dark:text-white" : "text-gray-700 dark:text-gray-200"}`}
                 >
@@ -98,6 +100,15 @@ function ProjectSwitcher() {
       )}
     </div>
   );
+}
+
+/** Status dot of the Telegram item: green paired, amber connected but not paired, red token invalid; nothing when not set. */
+function TgDot({ state }: { state: TgState }) {
+  const t = useT();
+  if (state === "none") return null;
+  const cls = state === "paired" ? "bg-success-500" : state === "unpaired" ? "bg-warning-500" : "bg-error-500";
+  const label = t(`telegram.status.${state}`);
+  return <span role="img" aria-label={label} title={label} className={`h-2 w-2 shrink-0 rounded-full ${cls}`} />;
 }
 
 /** Icon-only link; the tooltip is the native title (also the accessible name). */
@@ -136,12 +147,11 @@ const AppSidebar: React.FC = () => {
   const { isExpanded, isMobileOpen, toggleSidebar, toggleMobileSidebar, closeMobileSidebar } = useSidebar();
   const { counts, unreadCount, branchData } = useInbox();
   const project = useCurrentProject();
-  const { data: agentsAll } = useAllAgents(15000);
+  const machineRunning = useRunningCount() ?? 0; // a count from the pushed list, not a list fetch
   // The Inbox badges: the project's unread agent files + its unread GitHub notifications; the all-projects icon: every unread GitHub row.
   const ghProject = useNotify(project.id).data?.counts.unread ?? 0;
   const ghAll = useNotify("all").data?.counts.unread ?? 0;
   const inboxUnread = unreadCount + ghProject;
-  const machineRunning = agentsAll ? agentsAll.agents.filter((a) => a.state === "run").length : 0;
   const pathname = usePathname() || "/";
   const branch = useBranch();
   const t = useT();
@@ -149,29 +159,69 @@ const AppSidebar: React.FC = () => {
   const lang = ui.lang;
 
   const mine = useMine(project.id).data;
+  const tg = useTelegramState(project.id);
   const needsYou = mine?.counts?.needsYou ?? 0;
   const branchPill = branchData && branchData.behind != null ? <CountBadge>{branchData.behind ? branchData.behind : "✓"}</CountBadge> : null;
   const P = project.base;
   const here = (sub: string) => (p: string) => (sub === "" ? p === P : p.startsWith(P + sub));
-  const projectItems: NavItem[] = [
-    { href: P, icon: "home", label: t("layout.nav.overview"), match: here("") },
-    { href: `${P}/questions`, icon: "help", label: t("layout.nav.questions"), match: here("/questions"), pill: counts.questions ? <CountBadge>{counts.questions}</CountBadge> : null },
-    { href: `${P}/inbox`, icon: "inbox", label: t("layout.nav.inbox"), match: here("/inbox"), pill: inboxUnread ? <CountBadge>{inboxUnread}</CountBadge> : null },
-    { href: `${P}/mine`, icon: "circle-check", label: t("mine.nav"), match: here("/mine"), pill: needsYou ? <CountBadge>{needsYou}</CountBadge> : null },
-    { href: `${P}/prs`, icon: "list-checks", label: t("layout.nav.prs"), match: here("/prs") },
-    { href: `${P}/flow`, icon: "map", label: t("nav.flow"), match: here("/flow") },
-    { href: `${P}/branch`, icon: "git-fork", label: t("nav.branch"), match: here("/branch"), pill: branchPill, tag: branch },
-    ...(project.hasGlossary ? [{ href: `${P}/glossary`, icon: "file-text", label: t("layout.nav.projectGlossary"), match: here("/glossary") }] : []),
+  // Grouped by area; a later page joins a group with one line in its `items`. Empty groups are dropped.
+  const projectSections: NavSection[] = [
+    { id: "overview", items: [{ href: P, icon: "home", label: t("layout.nav.overview"), match: here("") }] },
+    {
+      id: "agents",
+      label: t("layout.section.agents"),
+      items: [
+        { href: `${P}/questions`, icon: "help", label: t("layout.nav.questions"), match: here("/questions"), pill: counts.questions ? <CountBadge>{counts.questions}</CountBadge> : null },
+        { href: `${P}/inbox`, icon: "inbox", label: t("layout.nav.inbox"), match: here("/inbox"), pill: inboxUnread ? <CountBadge>{inboxUnread}</CountBadge> : null },
+        { href: `${P}/mine`, icon: "circle-check", label: t("mine.nav"), match: here("/mine"), pill: needsYou ? <CountBadge>{needsYou}</CountBadge> : null },
+        { href: `${P}/flow`, icon: "map", label: t("nav.flow"), match: here("/flow") },
+        { href: `${P}/files`, icon: "orbit", label: t("fmap.nav"), match: here("/files") },
+        ...(project.hasGlossary ? [{ href: `${P}/glossary`, icon: "file-text", label: t("layout.nav.projectGlossary"), match: here("/glossary") }] : []),
+      ],
+    },
+    {
+      id: "github",
+      label: t("layout.section.github"),
+      items: [
+        { href: `${P}/prs`, icon: "list-checks", label: t("layout.nav.prs"), match: here("/prs") },
+        { href: `${P}/git`, icon: "git-branch", label: t("git.nav"), match: here("/git") },
+        // LD Code sits by the Git page: the working tree's files next to its source control, as in VS Code
+        { href: `${P}/code`, icon: "code", label: t("code.nav"), match: here("/code") },
+        { href: `${P}/issues`, icon: "circle-dot", label: t("issues.nav"), match: here("/issues") },
+        { href: `${P}/projects`, icon: "layout-grid", label: t("gp.nav"), match: here("/projects") },
+        { href: `${P}/branch`, icon: "git-fork", label: t("nav.branch"), match: here("/branch"), pill: branchPill, tag: branch },
+      ],
+    },
+    {
+      id: "communication",
+      label: t("layout.section.communication"),
+      items: [{ href: `${P}/telegram`, icon: "send", label: t("telegram.nav"), match: here("/telegram"), pill: <TgDot state={tg} /> }],
+    },
   ];
-  const machineItems: NavItem[] = [
-    { href: "/", icon: "layout-grid", label: t("layout.nav.machine"), match: (p) => p === "/" },
-    { href: "/notifications", icon: "inbox", label: t("ntf.all.nav"), match: (p) => p.startsWith("/notifications"), pill: ghAll ? <CountBadge>{ghAll}</CountBadge> : null },
-    { href: "/devices", icon: "monitor", label: t("layout.nav.devices"), match: (p) => p.startsWith("/devices") },
-    { href: "/ci", icon: "terminal", label: "Runners", match: (p) => p.startsWith("/ci") },
-    { href: "/load", icon: "gauge", label: t("layout.nav.load"), match: (p) => p.startsWith("/load") },
-    { href: "/agents", icon: "bot", label: t("layout.nav.agents"), match: (p) => p.startsWith("/agents"), pill: machineRunning ? <CountBadge>{machineRunning}</CountBadge> : null },
-    { href: "/glossary", icon: "file-text", label: t("layout.nav.glossary"), match: (p) => p.startsWith("/glossary") },
-    { href: "/skills", icon: "sparkles", label: t("nav.skills"), match: (p) => p.startsWith("/skills") },
+  const machineSections: NavSection[] = [
+    {
+      id: "agents",
+      items: [
+        { href: "/agents", icon: "bot", label: t("layout.nav.agents"), match: (p) => p.startsWith("/agents"), pill: machineRunning ? <CountBadge>{machineRunning}</CountBadge> : null },
+        { href: "/skills", icon: "sparkles", label: t("nav.skills"), match: (p) => p.startsWith("/skills") },
+        { href: "/glossary", icon: "file-text", label: t("layout.nav.glossary"), match: (p) => p.startsWith("/glossary") },
+      ],
+    },
+    {
+      id: "github",
+      items: [
+        { href: "/notifications", icon: "inbox", label: t("ntf.all.nav"), match: (p) => p.startsWith("/notifications"), pill: ghAll ? <CountBadge>{ghAll}</CountBadge> : null },
+        { href: "/ci", icon: "terminal", label: t("layout.nav.runners"), match: (p) => p.startsWith("/ci") },
+      ],
+    },
+    {
+      id: "machine",
+      items: [
+        { href: "/", icon: "layout-grid", label: t("layout.nav.machine"), match: (p) => p === "/" },
+        { href: "/devices", icon: "monitor", label: t("layout.nav.devices"), match: (p) => p.startsWith("/devices") },
+        { href: "/load", icon: "gauge", label: t("layout.nav.load"), match: (p) => p.startsWith("/load") },
+      ],
+    },
   ];
   const settings: NavItem = { href: "/settings", icon: "settings", label: tr(lang, "title"), match: (p) => p.startsWith("/settings") };
   const panelShown = isMobileOpen || isExpanded;
@@ -194,12 +244,17 @@ const AppSidebar: React.FC = () => {
         </button>
         <div className="mx-auto my-1 h-px w-6 shrink-0 bg-line" />
         <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto">
-          {machineItems.map((it) => <BarLink key={it.href} item={it} active={it.match(pathname)} />)}
+          {machineSections.filter((g) => g.items.length).map((g, i) => (
+            <React.Fragment key={g.id}>
+              {i > 0 && <div className="mx-auto my-1 h-px w-6 shrink-0 bg-line" />}
+              {g.items.map((it) => <BarLink key={it.href} item={it} active={it.match(pathname)} />)}
+            </React.Fragment>
+          ))}
         </div>
         <BarLink item={settings} active={settings.match(pathname)} />
       </nav>
-      {/* The clip box: the closed panel sits 268px off-canvas, and without it that widens the document on phones. */}
-      <div className="pointer-events-none fixed inset-y-0 bottom-6 start-12 end-0 z-[45] overflow-hidden">
+      {/* The clip box: the closed panel sits 268px off-canvas, and without it that widens the document on phones. From lg up, with the panel open, nothing is off-canvas, so the clip is lifted and the panel glow shows on the rail side. */}
+      <div className={`pointer-events-none fixed inset-y-0 bottom-6 start-12 end-0 z-[45] overflow-hidden ${isExpanded ? "lg:overflow-visible" : ""}`}>
       <aside
         aria-label={t("layout.projectMenu")}
         className={`pointer-events-auto absolute inset-y-0 start-0 flex w-[220px] flex-col border-e border-line bg-shell panel-glow px-2 pt-2 transition-transform duration-200 ease-in-out ${
@@ -209,28 +264,35 @@ const AppSidebar: React.FC = () => {
         <MineNotifier />
         <ProjectSwitcher />
         <p className="mt-2 mb-1 px-2 text-[11px] font-medium tracking-wider text-muted uppercase">{project.name}</p>
-        <ul className="no-scrollbar flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pb-2">
-          {projectItems.map((it) => {
-            const active = it.match(pathname);
-            return (
-              <li key={it.href}>
-                <Link
-                  href={it.href}
-                  onClick={closeMobileSidebar}
-                  aria-current={active ? "page" : undefined}
-                  className={`menu-item group ${active ? "menu-item-active" : "menu-item-inactive"}`}
-                >
-                  <span className={active ? "menu-item-icon-active" : "menu-item-icon-inactive"}>
-                    <Icon name={it.icon} className="s16" />
-                  </span>
-                  <span className="menu-item-text min-w-0 flex-1 truncate text-start">{it.label}</span>
-                  {it.tag && <span dir="ltr" className="mono max-w-20 shrink-0 truncate rounded bg-strip px-1.5 text-[10.5px] leading-4 text-muted" title={it.tag}>{it.tag}</span>}
-                  {it.pill}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-2">
+          {projectSections.filter((g) => g.items.length).map((g) => (
+            <section key={g.id} aria-label={g.label}>
+              {g.label && <p className="mb-1 px-2 text-[11px] font-medium tracking-wider text-muted uppercase">{g.label}</p>}
+              <ul className="flex flex-col gap-0.5">
+                {g.items.map((it) => {
+                  const active = it.match(pathname);
+                  return (
+                    <li key={it.href}>
+                      <Link
+                        href={it.href}
+                        onClick={closeMobileSidebar}
+                        aria-current={active ? "page" : undefined}
+                        className={`menu-item group ${active ? "menu-item-active" : "menu-item-inactive"}`}
+                      >
+                        <span className={active ? "menu-item-icon-active" : "menu-item-icon-inactive"}>
+                          <Icon name={it.icon} className="s16" />
+                        </span>
+                        <span className="menu-item-text min-w-0 flex-1 truncate text-start">{it.label}</span>
+                        {it.tag && <span dir="ltr" className="mono max-w-20 shrink-0 truncate rounded bg-strip px-1.5 text-[10.5px] leading-4 text-muted" title={it.tag}>{it.tag}</span>}
+                        {it.pill}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+        </div>
       </aside>
       </div>
     </>

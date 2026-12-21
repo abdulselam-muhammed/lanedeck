@@ -11,6 +11,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isWin } from "./platform.mjs";
 import { protocolDirName } from "./protocol.mjs";
+import { configureGit, detected } from "./projectgit.mjs";
 import { DEFAULT_SECTIONS as NOTIFY_DEFAULT_SECTIONS, SECTIONS as NOTIFY_SECTIONS } from "./notify/logic.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -20,7 +21,7 @@ const DEFAULTS = {
   // accessToken: required for every request that does not come straight from this machine (server/guard.mjs); generated and
   // rotated from Settings -> General. allowUnauthenticatedRemote: true accepts remote access with no token (not recommended).
   server: { port: 4280, host: "127.0.0.1", allowedHosts: [], accessToken: null, allowUnauthenticatedRemote: false },
-  tools: { gh: null, git: null },
+  tools: { gh: null, git: null, claude: null }, // claude: the Claude Code CLI for chatting from Telegram (a binary or a .js/.mjs file); null = found on PATH when needed
   machine: {
     wslDistro: null, // null = the first distro `wsl -l -q` lists (Windows only)
     ciContainer: null, // docker container of the local CI runner, watched on /load
@@ -47,7 +48,7 @@ const PROJECT_DEFAULTS = {
   name: "Project",
   repoPath: null, // local clone, used for git (merge-tree, fetch)
   repo: null, // "owner/name" on GitHub
-  defaultBranch: "main",
+  defaultBranch: null, // null: the remote's default branch, read from git at runtime (server/projectgit.mjs), "main" when git does not say
   gateCheck: null, // name of the required CI check
   inboxDir: null, // folder of agent result files; default <home>/lanedeck/inbox
   claudeProjectDir: null, // ~/.claude/projects/<dir>; default derived from repoPath
@@ -57,6 +58,7 @@ const PROJECT_DEFAULTS = {
   holds: {}, // { "123": "why this PR is frozen" } (seed of data/prs/holds.json)
   autoArchiveDays: null, // null = off; N = once a day (and at start) move inbox files not modified for N days into <inbox>/.archive/ (never ones with an unanswered question)
   autoUpdateRules: true, // false: do not refresh .lanedeck/PROTOCOL.md and the AGENTS/CLAUDE block by itself (the notice and its Update button still work)
+  telegram: null, // { token, chat: { enabled, timeoutMin } } (an older `events` object is accepted and ignored, #104): this project's OWN Telegram bot (server/telegram/); written by the project's Telegram page, never in the project folder
   languages: null, // content languages, e.g. ["en", "ar"]: the AI writes every human-facing text in all of them (project.md front matter wins)
   profile: null, // name of a profile folder (<configDir>/profiles/<name>/ or the built-in profiles/<name>/) with project-specific text
   // How the reviewer's comments are read (regex sources, case-insensitive): fail/ask = "needs work from us", pass = "approved, not a request".
@@ -121,7 +123,7 @@ function validate(c) {
   need(c.server.accessToken === null || (typeof c.server.accessToken === "string" && /^[\w-]{32,256}$/.test(c.server.accessToken)), "server.accessToken", "must be null or a random string of 32-256 characters [A-Za-z0-9_-]");
   need(typeof c.server.allowUnauthenticatedRemote === "boolean", "server.allowUnauthenticatedRemote", "must be true or false");
 
-  need(strOrNull(c.tools.gh) && strOrNull(c.tools.git), "tools", "gh and git must be a path string or null");
+  need(strOrNull(c.tools.gh) && strOrNull(c.tools.git) && strOrNull(c.tools.claude ?? null), "tools", "gh, git and claude must be a path string or null");
   const m = c.machine;
   need(strOrNull(m.wslDistro) && strOrNull(m.ciContainer) && strOrNull(m.teamName), "machine", "wslDistro, ciContainer and teamName must be a string or null");
   need(m.ciContainer == null || /^[\w.-]+$/.test(m.ciContainer), "machine.ciContainer", "must be a docker container name ([\\w.-]+)");
@@ -153,11 +155,12 @@ function validate(c) {
     need(/^[\w-]{1,40}$/.test(p.id), `${k}.id`, "must match [\\w-]{1,40} (it is used in the URL)");
     need(p.repo == null || /^[\w.-]+\/[\w.-]+$/.test(p.repo), `${k}.repo`, 'must look like "owner/name"');
     need(strOrNull(p.repoPath) && strOrNull(p.inboxDir) && strOrNull(p.claudeProjectDir) && strOrNull(p.me) && strOrNull(p.gateCheck) && strOrNull(p.profile), k, "path, login, gateCheck and profile fields must be a string or null");
-    need(isStr(p.defaultBranch) && /^[\w./-]+$/.test(p.defaultBranch), `${k}.defaultBranch`, "must be a branch name");
+    need(p.defaultBranch == null || (isStr(p.defaultBranch) && /^[\w./-]+$/.test(p.defaultBranch)), `${k}.defaultBranch`, "must be a branch name");
     need(p.autoArchiveDays == null || (Number.isInteger(p.autoArchiveDays) && p.autoArchiveDays >= 1 && p.autoArchiveDays <= 3650), `${k}.autoArchiveDays`, "must be null (off) or a whole number of days, 1-3650");
     need(p.autoUpdateRules == null || typeof p.autoUpdateRules === "boolean", `${k}.autoUpdateRules`, "must be true or false");
     need(p.profile == null || /^[\w-]+$/.test(p.profile), `${k}.profile`, "must be a profile folder name (letters, digits, dashes)");
     need(p.languages == null || (Array.isArray(p.languages) && p.languages.length > 0 && p.languages.every((l) => l === "en" || l === "ar")), `${k}.languages`, 'must be null or a list of "en" / "ar"');
+    need(p.telegram == null || (isObj(p.telegram) && (p.telegram.token == null || (typeof p.telegram.token === "string" && /^\d{3,20}:[\w-]{20,100}$/.test(p.telegram.token))) && (p.telegram.events == null || (isObj(p.telegram.events) && Object.values(p.telegram.events).every((v) => typeof v === "boolean"))) && (p.telegram.chat == null || (isObj(p.telegram.chat) && (p.telegram.chat.enabled == null || typeof p.telegram.chat.enabled === "boolean") && (p.telegram.chat.timeoutMin == null || (Number.isInteger(p.telegram.chat.timeoutMin) && p.telegram.chat.timeoutMin >= 1 && p.telegram.chat.timeoutMin <= 120))))), `${k}.telegram`, "must be null or { token, chat: { enabled, timeoutMin (1-120) } } (the token as BotFather gives it; an old `events` object is ignored)");
     need(Array.isArray(p.reviewers) && p.reviewers.every((r) => isObj(r) && isStr(r.login)), `${k}.reviewers`, "must be an array of { login, role }");
     need(Array.isArray(p.boardFiles) && p.boardFiles.every(isStr), `${k}.boardFiles`, "must be an array of paths");
     need(isObj(p.reviewMarkers) && ["fail", "ask", "pass"].every((n) => Array.isArray(p.reviewMarkers[n]) && p.reviewMarkers[n].every(isStr)), `${k}.reviewMarkers`, "must be { fail: [...], ask: [...], pass: [...] } with regular-expression strings");
@@ -193,9 +196,11 @@ function detectDistro() {
 
 /** The user's object over the defaults (every project over PROJECT_DEFAULTS), validated. Throws an Error with .key and .detail. */
 function withDefaults(user) {
-  const c = merge(DEFAULTS, user);
-  c.projects = (Array.isArray(c.projects) ? c.projects : []).map((p) => merge(PROJECT_DEFAULTS, p));
-  if (!c.projects.length) c.projects = [{ ...PROJECT_DEFAULTS }];
+  // Fresh copies of the defaults: merge() shares the nested default objects a file does not set (e.g. `tools`), and build() freezes
+  // its result, so without the copy the first build froze DEFAULTS itself and every later reloadConfig() threw (#77).
+  const c = merge(structuredClone(DEFAULTS), user);
+  c.projects = (Array.isArray(c.projects) ? c.projects : []).map((p) => merge(structuredClone(PROJECT_DEFAULTS), p));
+  if (!c.projects.length) c.projects = [structuredClone(PROJECT_DEFAULTS)];
   if (c.ui.dir == null) c.ui.dir = c.ui.lang === "ar" ? "rtl" : "ltr"; // dir follows lang unless the file sets it
   validate(c);
   return c;
@@ -239,6 +244,19 @@ function build() {
   });
   c.tools.gh = resolveTool("gh", c.tools.gh);
   c.tools.git = resolveTool("git", c.tools.git);
+  configureGit({ git: c.tools.git, gh: c.tools.gh });
+  // repo / defaultBranch are what the project's code reads. A value the user wrote wins; an empty one is filled from the
+  // folder's own git, live (server/projectgit.mjs), so a remote added later or a different default branch shows up with no
+  // restart. The user's own values stay readable as repoSetting / defaultBranchSetting.
+  c.projects.forEach((p) => {
+    const { repo, defaultBranch, repoPath } = p;
+    Object.defineProperties(p, {
+      repoSetting: { value: repo ?? null, enumerable: true },
+      defaultBranchSetting: { value: defaultBranch ?? null, enumerable: true },
+      repo: { get: () => repo || detected(repoPath).repo || null, enumerable: true },
+      defaultBranch: { get: () => defaultBranch || detected(repoPath).defaultBranch || "main", enumerable: true },
+    });
+  });
   c.machine.wslDistro ||= detectDistro();
   // Machines: config entries, then the legacy server/ci/machines.json; normalised to { id, label, ssh }.
   let legacy = [];
@@ -261,6 +279,8 @@ export default config;
 export const project = () => getConfig().projects[0];
 /** A configured project by id, or undefined. */
 export const projectById = (id) => getConfig().projects.find((p) => p.id === id);
+/** A string that changes when anything a running instance copied from the project changes (the effective repo and default branch included; the Telegram bot has its own sync). */
+export const projectSig = (P) => JSON.stringify({ ...P, telegram: undefined });
 
 /** Folders searched for `<name>/profile.json`: next to the config file in use, then next to the default config file (when LANEDECK_CONFIG points elsewhere), then the profiles shipped with the deck. */
 export const profileDirs = () => [...new Set([path.join(path.dirname(configPath()), "profiles"), path.join(path.dirname(defaultConfigPath()), "profiles"), path.join(ROOT, "profiles")])];

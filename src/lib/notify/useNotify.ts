@@ -11,14 +11,13 @@ export const GH_SECTIONS: GhSection[] = ["mentions", "replies", "review", "revie
 export type GhItem = {
   id: string;
   repo: string;
-  projects: string[];
+  /** Only on the `notify` toast rows (the list rows leave it out: server/notify/notify.mjs wireAnswer). */
+  projects?: string[];
   section: GhSection;
   /** What actually happened (server/notify/events.mjs EVENTS): the row's sentence, badge and chip follow it. */
   event: string;
   /** The latest event is your own action: never unread, worded "You ...". */
   self: boolean;
-  /** The event is known (false while the thread has not been read yet: a generic row). */
-  resolved: boolean;
   /** Why GitHub subscribed you (sticky): only shown as the "why" of a generic row. */
   reason: string;
   type: string;
@@ -40,13 +39,13 @@ export type GhItem = {
 };
 export type GhStateCode = "ok" | "loading" | "disabled" | "norepos" | "nogh" | "auth" | "scope" | "ratelimit" | "budget" | "network" | "failed";
 export type GhAnswer = {
-  state: { code: GhStateCode; text: string | null; at: number | null; checkedAt: number | null; nextAt: number | null; resetAt: number | null; pollSeconds: number };
-  settings: { enabled: boolean; sections: GhSection[]; pollSeconds: number; hideSelf: boolean; browser: boolean };
+  state: { code: GhStateCode; at: number | null; resetAt: number | null; pollSeconds: number };
+  settings: { enabled: boolean; sections: GhSection[]; browser: boolean };
   repos: string[];
   items: GhItem[];
   /** The archived rows of the scope (local): a thread with newer activity leaves this list and is back in `items`. */
   archived: GhItem[];
-  counts: { total: number; unread: number; sections: Record<GhSection, number>; archived: number };
+  counts: { unread: number; archived: number };
 };
 
 type Snap = { data: GhAnswer | null; failed: boolean };

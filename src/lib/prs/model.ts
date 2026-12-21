@@ -4,7 +4,8 @@ import type { TFn } from "@/context/ConfigContext";
 import type { Vars } from "../../../server/i18n/index.mjs";
 
 export type CheckState = "pass" | "fail" | "run" | "queue" | "skip" | "neutral" | "cancel";
-export type Check = { n: string; s: CheckState; u: string; a: string | null; z: string | null };
+/** A check run as the board sends it (its start / end stay on the server: server/prs/board.mjs wireBoard). */
+export type Check = { n: string; s: CheckState; u: string };
 export type Stage =
   | "push-now"
   | "code-conflict"
@@ -26,7 +27,6 @@ export type Pr = {
   title: string;
   url: string;
   author: string;
-  draft: boolean;
   head: string;
   headRef: string;
   base: string;
@@ -38,21 +38,17 @@ export type Pr = {
   pushed: string | null;
   size: { add: number; del: number; files: number };
   ci: {
-    rollup: string | null;
     gate: CheckState | null;
     total: number;
     pass: number;
     fail: number;
     run: number;
     queue: number;
-    skip: number;
     failed: string[];
-    failedUrls: string[];
     started: string | null;
-    finished: string | null;
     checks: Check[];
   };
-  batch?: { n: number; name: string; track: string; branch: string | null; ahead: number; current: boolean } | null;
+  batch?: { n: number; name: string; track: string } | null;
   stage: Stage;
   who: Who;
   why: string;
@@ -60,20 +56,15 @@ export type Pr = {
   conflictFiles: string[];
   children: number[];
   mine: boolean;
-  /** who spoke last, and whether someone else commented after your last comment or push */
-  talk?: { last: { by: string; at: string } | null; newReply: boolean; replyBy: string | null; replyAt: string | null };
-  stale?: boolean;
   measured?: boolean;
 };
-export type Merged = { number: number; title: string; url: string; author: string; at: string; by: string; sha: string };
+export type Merged = { number: number; title: string; url: string; author: string; at: string };
 export type Board = {
-  at: number;
   readAt: number;
-  mergedReadAt: number;
   error: string | null;
   me: string | null;
   tip: { sha: string; at: string; msg: string } | null;
-  rl: { cost: number; remaining: number; resetAt: string } | null;
+  rl: { remaining: number } | null;
   measuring: boolean;
   prs: Pr[];
   merged: Merged[];
@@ -87,7 +78,6 @@ export type PrEvent = {
   n?: number;
   title?: string;
   by?: string;
-  author?: string;
   sha?: string;
   msg?: string;
   failed?: string[];

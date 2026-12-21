@@ -16,7 +16,7 @@ import { ArchivedPanel } from "@/components/inbox/ArchiveUI";
 
 type ProjFiles = { id: string; name: string; ns: string; files: { name: string; hash: number; title: string; sub: string; at: number }[] };
 
-/** Every project's inbox files, read from the snapshots every 60 s while the page is open. */
+/** Every project's inbox files, read from the snapshots (files only) every 60 s while the page is open. */
 function useAllFiles() {
   const { projects } = useProject();
   const lang = useConfig().ui.lang;
@@ -26,7 +26,8 @@ function useAllFiles() {
       projects.map(async (p, i): Promise<ProjFiles> => {
         const ns = i === 0 ? "" : `${p.id}.`;
         try {
-          const r = await fetch(`/api/p/${encodeURIComponent(p.id)}/snapshot`, { cache: "no-store" });
+          // only the files and the content languages; "no-cache": the browser revalidates with the ETag (304 when unchanged)
+          const r = await fetch(`/api/p/${encodeURIComponent(p.id)}/snapshot?files=1`, { cache: "no-cache" });
           const snap = (await r.json()) as Snapshot;
           const langs = contentLanguages(snap.protocol?.languages, p.languages ?? null, defaultContentLanguages(lang));
           const files = (snap.files || [])

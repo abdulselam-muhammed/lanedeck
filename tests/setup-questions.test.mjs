@@ -79,3 +79,36 @@ test("the file is kept while map.md or project.md is missing", () => {
     assert.ok(p.there());
   }
 });
+
+const age = (p, ms) => { const d = new Date(Date.now() - ms); for (const f of ["project.md", "map.md"]) { const q = path.join(p.repo, ".lanedeck", f); if (fs.existsSync(q)) fs.utimesSync(q, d, d); } };
+const FORGOT = "## Steps\n- [ ] Copy the prompt below and send it to your AI.\n- [ ] The AI writes project.md, map.md and glossary.md.\n";
+
+test("the AI forgot to tick its step: the file finishes once both files are 10+ minutes old", () => {
+  const p = project(FORGOT);
+  assert.equal(archiveSetup(p.inbox, p.file, p.repo), false, "fresh files: the AI may still be writing");
+  assert.ok(p.there());
+  age(p, 11 * 60 * 1000);
+  assert.equal(archiveSetup(p.inbox, p.file, p.repo), true);
+  assert.ok(p.archived());
+});
+
+test("the AI forgot to tick its step: one fresh file is enough to wait", () => {
+  const p = project(FORGOT);
+  const old = new Date(Date.now() - 20 * 60 * 1000);
+  fs.utimesSync(path.join(p.repo, ".lanedeck", "project.md"), old, old);
+  assert.equal(archiveSetup(p.inbox, p.file, p.repo), false);
+  assert.ok(p.there());
+});
+
+test("old files with an open question and an unticked step still keep the file", () => {
+  const p = project(FORGOT + OPEN);
+  age(p, 60 * 60 * 1000);
+  assert.equal(archiveSetup(p.inbox, p.file, p.repo), false);
+  assert.ok(p.there());
+});
+
+test("old files but a missing map.md keep the file", () => {
+  const p = project(FORGOT, ["project.md"]);
+  age(p, 60 * 60 * 1000);
+  assert.equal(archiveSetup(p.inbox, p.file, p.repo), false);
+});

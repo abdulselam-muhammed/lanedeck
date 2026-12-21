@@ -7,6 +7,7 @@ import type { PublicConfig } from "../../server/config.mjs";
 import { t as translate, fill, type Vars } from "../../server/i18n/index.mjs";
 import { markOf } from "@/lib/mark";
 import { lsRead, lsWrite } from "@/lib/storage";
+import { pickCurrent, projectIdOfPath } from "@/lib/currentProject.mjs";
 
 const FALLBACK: PublicConfig = {
   project: { id: "default", name: "Project", repo: null, defaultBranch: "main", me: null, reviewers: [], boardFiles: [], profile: null },
@@ -20,7 +21,7 @@ const FALLBACK: PublicConfig = {
 const Ctx = createContext<PublicConfig>(FALLBACK);
 
 /** The project in the URL (`/p/<id>/...`), or "" on a machine page. */
-export const projectIdOfPath = (path: string | null): string => /^\/p\/([\w-]+)(?:\/|$)/.exec(path || "")?.[1] ?? "";
+export { projectIdOfPath };
 const LAST_KEY = "laneDeck.lastProject";
 export type ProjectCtx = {
   /** The current project: the one in the URL, else the last one used, else the first. */
@@ -43,10 +44,20 @@ export function ConfigProvider({ value, children }: { value: PublicConfig; child
   const pathname = usePathname();
   const inPath = projectIdOfPath(pathname);
   const [last, setLast] = useState("");
-  useEffect(() => { setLast(lsRead(LAST_KEY) ?? ""); }, []);
-  useEffect(() => { if (inPath) lsWrite(LAST_KEY, inPath); }, [inPath]);
+  // The stored "last project" is read once, then kept in step: every project page writes it (and the state), and another tab's change arrives as a storage event.
+  useEffect(() => {
+    setLast(lsRead(LAST_KEY) ?? "");
+    const onStorage = (e: StorageEvent) => { if (e.key === LAST_KEY) setLast(e.newValue ?? ""); };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+  useEffect(() => {
+    if (!inPath) return;
+    setLast(inPath); // the old code only stored it, so a machine page re-read the first project it had seen
+    lsWrite(LAST_KEY, inPath);
+  }, [inPath]);
   const known = (id: string) => value.projects.some((p) => p.id === id);
-  const id = known(inPath) ? inPath : known(last) ? last : value.project.id;
+  const id = pickCurrent(inPath, last, value.projects, value.project.id);
   const cur = value.projects.find((p) => p.id === id);
   const cfg = useMemo<PublicConfig>(() => (cur ? { ...value, project: cur, profile: cur.profileData ?? null } : value), [value, cur]);
   const pc = useMemo<ProjectCtx>(

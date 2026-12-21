@@ -2,7 +2,7 @@
 // branch the SESSION started on. So first the agent's own tool calls (file edits, `git -C`, `cd`) say where it really worked: one cached
 // `git branch --show-current` there ("work"); else the rows' gitBranch / the cwd's branch ("session"); a worktree in the meta wins ("meta").
 import { execFile } from "node:child_process";
-import { isAbsolute } from "node:path";
+import { isAbsolute, posix } from "node:path";
 
 /** The newest branch and cwd named by a list of transcript rows (oldest first). A detached HEAD is not a branch. */
 export function branchOfRows(rows) {
@@ -31,6 +31,27 @@ export function gitBranchOf(cwd, run = execFile) {
       });
     } catch { done(null); }
   });
+}
+
+const topCache = new Map(); // folder -> { at, value }
+/** `git -C <dir> rev-parse --show-toplevel`, cached for a minute per folder. null: not a repo, git missing. */
+export function gitToplevelOf(dir, run = execFile) {
+  if (typeof dir !== "string" || !(isAbsolute(dir) || ABS.test(dir))) return Promise.resolve(null);
+  const hit = topCache.get(dir);
+  if (hit && Date.now() - hit.at < TTL_MS) return Promise.resolve(hit.value);
+  return new Promise((done) => {
+    try {
+      run("git", ["-C", dir, "rev-parse", "--show-toplevel"], { windowsHide: true, timeout: 5000, maxBuffer: 1 << 16 }, (e, out) => {
+        const value = e ? null : String(out).trim() || null;
+        topCache.set(dir, { at: Date.now(), value });
+        done(value);
+      });
+    } catch { done(null); }
+  });
+}
+async function otherToplevel(dir, cwd, run) {
+  const [a, b] = await Promise.all([gitToplevelOf(dir, run), gitToplevelOf(cwd, run)]);
+  return !!a && !!b && normPath(a) !== normPath(b);
 }
 
 const ABS = /^(\/|[A-Za-z]:[\\/])/;
@@ -73,19 +94,52 @@ export function workDirOfRows(rows, win) {
   return null;
 }
 
+/** A path in one comparable form: forward slashes, normalized, no trailing slash; case-folded on Windows. */
+export function normPath(p, win = process.platform === "win32") {
+  if (typeof p !== "string" || !p) return "";
+  let n = posix.normalize(p.replace(/\\/g, "/")).replace(/(.)\/+$/, "$1");
+  return win ? n.toLowerCase() : n;
+}
+/** `dir` is the folder `base` or a folder inside it. */
+export function isInside(dir, base, win) {
+  const d = normPath(dir, win), b = normPath(base, win);
+  return !!d && !!b && (d === b || d.startsWith(b === "/" ? b : b + "/"));
+}
+/** A file tool whose path, or a `cd` / `git -C` whose dir, is relative or unresolvable. A plain command runs in the session cwd: not this. */
+function hasUnresolvedDir(rows, win) {
+  for (const r of rows) {
+    const content = r?.message?.content;
+    if (r?.type !== "assistant" || !Array.isArray(content)) continue;
+    for (const b of content) {
+      if (b?.type !== "tool_use") continue;
+      if (FILE_TOOLS.has(b.name)) { if (!normalizeDir(dirOfFile(b.input?.file_path ?? b.input?.notebook_path), win)) return true; }
+      else if (SHELL_TOOLS.has(b.name)) { const d = dirOfCommand(b.input?.command); if (d && !normalizeDir(d, win)) return true; }
+    }
+  }
+  return false;
+}
+
 /**
  * The agent's branch and where it came from: the worktree branch of its meta ("meta"); the branch of the folder its own
- * tool calls worked in ("work"); else what the session's rows say ("session", the branch the session started on).
+ * tool calls worked in ("work"); else what the session's rows say ("session", the branch the session started on). A folder inside the session's cwd
+ * is the session folder. "unsure": it ran commands or edits whose folder could not be resolved to a branch.
  */
 export async function agentBranch(meta, rows, run, win) {
   if (typeof meta?.worktreeBranch === "string" && meta.worktreeBranch) return { branch: meta.worktreeBranch, source: "meta" };
   const { branch, cwd } = branchOfRows(rows);
   const dir = workDirOfRows(rows, win);
-  if (dir && dir !== cwd) {
-    const worked = await gitBranchOf(dir, run);
-    if (worked) return { branch: worked, source: "work" };
-  }
-  return { branch: branch ?? (cwd ? await gitBranchOf(cwd, run) : null), source: "session" };
+  let unsure = false;
+  if (dir) {
+    // inside the session folder: the session's branch, unless it is a git worktree nested there (another toplevel)
+    const inside = !!cwd && isInside(dir, cwd, win);
+    const nested = inside && normPath(dir, win) !== normPath(cwd, win) && await otherToplevel(dir, cwd, run);
+    if (!inside || nested) {
+      const worked = await gitBranchOf(dir, run);
+      if (worked) return { branch: worked, source: "work" };
+      if (!inside) unsure = true;
+    }
+  } else if (hasUnresolvedDir(rows, win)) unsure = true;
+  return { branch: branch ?? (cwd ? await gitBranchOf(cwd, run) : null), source: unsure ? "unsure" : "session" };
 }
 
-export const _clearBranchCache = () => cache.clear();
+export const _clearBranchCache = () => { cache.clear(); topCache.clear(); };

@@ -30,7 +30,8 @@ export type Progress = {
 export type AgentState = "run" | "wait" | "done" | "idle" | "stopped"; // stopped: ended from outside (TaskStop), see server taskStatuses
 export type Agent = {
   id: string;
-  session: string;
+  /** Not sent to the pages (server/inbox.mjs wireAgent); the server's own readers have it. */
+  session?: string;
   name: string;
   model: string | null;
   type: string | null;
@@ -38,15 +39,19 @@ export type Agent = {
   depth: number;
   branch: string | null;
   /** Where `branch` comes from: the agent's worktree ("meta"), its own tool calls ("work"), or the session it started in ("session"). */
-  branchSource?: "meta" | "work" | "session";
+  branchSource?: "meta" | "work" | "session" | "unsure";
   startedAt: number;
+  /** When the transcript was created: the first start (startedAt moves when the agent is resumed or finishes). */
+  bornAt?: number;
   lastAt: number;
-  handedBack: boolean; // its last word was the hand-back
+  handedBack?: boolean; // its last word was the hand-back (server only: not sent to the pages)
   handbacks?: number; // how many times it handed a report back at all
   lastHandbackAt?: number | null;
   workAfterHandback?: boolean; // it called a tool after its last hand-back (resumed): the hand-back no longer ends it
   endedTurn: boolean;
   step: string;
+  asking?: boolean; // its last message is a question to the human (AskUserQuestion / plan approval) nobody answered yet
+  permissionTool?: string | null; // an edit/write that got no result: a permission prompt
   recent: Recent[];
   commits?: number;
   state: AgentState;
@@ -71,7 +76,8 @@ export type Protocol = {
   /** agent rules out of date in the project (server/protocol-update.mjs); `edited`: Update would overwrite a change the user made */
   protocolUpdate?: { protocol: boolean; blocks: string[]; edited: boolean; errors?: { file: string; reason: string }[] };
 };
-export type Snapshot = { inbox: string; files?: RawFile[]; error?: string; agents?: Agent[]; protocol?: Protocol | null; now: number };
+/** The project channel's `snapshot` (server/inbox.mjs wireSnapshot). */
+export type Snapshot = { files?: RawFile[]; error?: string; agents?: Agent[]; protocol?: Protocol | null };
 export type Question = { id: string; lines: string[]; text: string; title: string; answered?: boolean; /** from the **Suggested:** line; null for old-format questions */ suggested: { option: string; text: string } | null };
 export type FileStatus = "run" | "done" | "blocked" | "info";
 export type InboxFile = RawFile & {

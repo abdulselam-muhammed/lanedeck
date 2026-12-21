@@ -16,7 +16,7 @@ export type InstructionsResult = { ok: true; written: string[]; already: string[
 
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
   // The CSRF token comes from the settings endpoint (same local-only guard as the write itself).
-  const csrf = method === "GET" ? "" : (await api.load()).csrf;
+  const csrf = method === "GET" ? "" : (await api.csrf()).csrf;
   const r = await fetch(url, {
     method,
     cache: "no-store",

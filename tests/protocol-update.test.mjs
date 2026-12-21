@@ -188,3 +188,25 @@ test("a failed write is reported, not retried until the file changes, and leaves
   assert.deepEqual(updateProtocol(r), { protocol: true, blocks: [] }); // the button retries, and succeeds now
   assert.deepEqual(protocolUpdate(r), NONE);
 });
+
+test("a failed write gets one automatic retry after an hour, not more often", (t) => {
+  const old = oldProtocol();
+  if (!old) return t.skip("needs git history");
+  const r = repo(); doSetup(r, "en");
+  fs.writeFileSync(P(r), old);
+  const real = fs.renameSync; let calls = 0;
+  fs.renameSync = () => { calls++; throw Object.assign(new Error("EPERM: denied"), { code: "EPERM" }); };
+  const t0 = Date.now(), H = 60 * 60 * 1000;
+  try {
+    assert.equal(protocolUpdate(r, { now: t0 }).errors.length, 1);
+    assert.equal(calls, 1);
+    assert.equal(protocolUpdate(r, { now: t0 + H - 1000 }).errors.length, 1, "the notice keeps the error");
+    assert.equal(calls, 1, "not retried within the hour");
+    assert.equal(protocolUpdate(r, { now: t0 + H + 1000 }).errors.length, 1);
+    assert.equal(calls, 2, "retried once after the hour");
+    protocolUpdate(r, { now: t0 + H + 2000 });
+    assert.equal(calls, 2, "the next retry waits another hour");
+  } finally { fs.renameSync = real; }
+  protocolUpdate(r, { now: t0 + 3 * H });
+  assert.deepEqual(protocolUpdate(r, { now: t0 + 3 * H }), NONE);
+});

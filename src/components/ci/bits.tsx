@@ -135,29 +135,7 @@ export function Callout({ tone = "warn", children }: { tone?: "warn" | "error"; 
   );
 }
 
-/** Waiting: a translucent, glowing hourglass in the page's cyan (a slow turn; still when reduced motion is asked). */
-export function Hourglass({ label = "Loading", size = 44 }: { label?: string; size?: number }) {
-  return (
-    <div role="status" aria-label={label} className="ci-hourglass flex flex-col items-center justify-center gap-2 py-3">
-      <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden="true">
-        <defs>
-          <linearGradient id="hg-sand" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#22d3ee" stopOpacity="0.85" />
-            <stop offset="1" stopColor="#2dd4bf" stopOpacity="0.35" />
-          </linearGradient>
-        </defs>
-        <g className="ci-hourglass-body">
-          <path d="M12 6h24M12 42h24" stroke="#67e8f9" strokeWidth="2.2" strokeLinecap="round" />
-          <path d="M15 6c0 9 9 12 9 18s-9 9-9 18M33 6c0 9-9 12-9 18s9 9 9 18" stroke="#22d3ee" strokeOpacity="0.9" strokeWidth="1.8" fill="rgba(34,211,238,0.07)" />
-          <path className="ci-sand-top" d="M18 13h12c-1.5 4-4 6-6 7.5C22 19 19.5 17 18 13z" fill="url(#hg-sand)" />
-          <path className="ci-sand-bottom" d="M17.5 39c1.5-4.5 4.5-6.5 6.5-7.5 2 1 5 3 6.5 7.5z" fill="url(#hg-sand)" />
-          <line className="ci-sand-stream" x1="24" y1="22" x2="24" y2="33" stroke="#67e8f9" strokeWidth="1.2" strokeDasharray="1.5 2.5" />
-        </g>
-      </svg>
-      <span className="text-theme-xs tracking-wide text-muted">{label}...</span>
-    </div>
-  );
-}
+export { Hourglass } from "@/components/ui/Hourglass";
 
 /** "N new - show": rows that arrived over the socket and belong to the loaded range wait here instead of reflowing the list. */
 export function NewBar({ n, onShow }: { n: number; onShow: () => void }) {

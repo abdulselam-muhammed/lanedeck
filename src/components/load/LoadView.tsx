@@ -73,7 +73,7 @@ function PlatformNote({ d }: { d: LoadData }) {
 function LocalView({ selector }: { selector: React.ReactNode }) {
   const t = useT();
   const { machine } = useConfig();
-  const { data: d, error } = useLoad();
+  const { data: d, error } = useLoad(true);
   if (!d) return (
     <>
       <PageHeader crumbs={[{ label: t("load.machine") }]} title={t("load.title")}>{selector}</PageHeader>

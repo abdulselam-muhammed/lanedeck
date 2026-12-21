@@ -12,7 +12,7 @@ export function httpOut(err, out) {
 }
 
 /**
- * One cached GET: { body } | { denied } | { failed }. A 304 costs nothing (refunded) and returns the cached body.
+ * One cached GET: { body } | { denied } | { failed } (a 404 adds notFound: true). A 304 costs nothing (refunded) and returns the cached body.
  * @param {object} o
  * @param {Function} o.exec     (args) -> Promise<{ err, out }>, never rejects
  * @param {Function} o.spend    () -> boolean (false = budget used up)
@@ -30,7 +30,7 @@ export async function cachedGet({ exec, spend, refund, etags, url }) {
   const head = i < 0 ? out : out.slice(0, i);
   const status = Number((/^HTTP\/[\d.]+\s+(\d+)/m.exec(head) || [])[1] || 0);
   if (status === 304 && prev) { refund(); return { body: prev.body }; }
-  if (status !== 200) return { failed: true };
+  if (status !== 200) return status === 404 ? { failed: true, notFound: true } : { failed: true };
   try {
     const body = JSON.parse(out.slice(i).trim());
     const etag = (/^etag:\s*(.+?)\s*$/im.exec(head) || [])[1];

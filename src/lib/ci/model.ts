@@ -47,7 +47,7 @@ export type LocalRunner = {
   log: { ok: boolean; error: string | null } | null;
 };
 /** One of our machines: this PC (WSL) or a remote one read over ssh. */
-export type MachineState = { id?: string; label?: string; installed: boolean; running: boolean; checkedAt: string | null; runners: LocalRunner[]; error: string | null; stale?: string | null; known?: string[] };
+export type MachineState = { id?: string; label?: string; installed: boolean; running: boolean; checkedAt: string | null; runners: LocalRunner[]; error: string | null; stale?: string | null; lastOkAt?: string | null; known?: string[] };
 /** This PC's state, plus `machines` = the remote ones (machines.json). */
 export type RunnersState = MachineState & { repoCount?: number; machines?: MachineState[] };
 /** Every runner of every machine. */

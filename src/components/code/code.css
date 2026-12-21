@@ -1,0 +1,48 @@
+/* LD Code's workbench colours (VS Code's Light+ / Dark+ chrome), scoped to .ldc; the editor's own theme is in cmTheme.ts. */
+.ldc {
+  --ldc-bg: #ffffff;
+  --ldc-side: #f8f8f8;
+  --ldc-bar: #f3f3f3;
+  --ldc-tab: #ececec;
+  --ldc-border: #e5e5e5;
+  --ldc-fg: #3b3b3b;
+  --ldc-muted: #717171;
+  --ldc-hover: rgb(0 0 0 / 0.05);
+  --ldc-active: #e4e6f1;
+  --ldc-focus: #0090f1;
+  --ldc-M: #895503;
+  --ldc-A: #007100;
+  --ldc-D: #ad0707;
+  --ldc-U: #ad0707;
+  --ldc-ign: #8e8e90;
+  color: var(--ldc-fg);
+}
+.dark .ldc {
+  --ldc-bg: #1e1e1e;
+  --ldc-side: #181818;
+  --ldc-bar: #252526;
+  --ldc-tab: #2d2d2d;
+  --ldc-border: #2b2b2b;
+  --ldc-fg: #cccccc;
+  --ldc-muted: #9d9d9d;
+  --ldc-hover: rgb(255 255 255 / 0.05);
+  --ldc-active: #37373d;
+  --ldc-focus: #0078d4;
+  --ldc-M: #e2c08d;
+  --ldc-A: #73c991;
+  --ldc-D: #c74e39;
+  --ldc-U: #e4676b;
+  --ldc-ign: #8c8c8c;
+}
+.ldc .g-M { color: var(--ldc-M); }
+.ldc .g-A, .ldc .g-R, .ldc .g-u { color: var(--ldc-A); }
+.ldc .g-D { color: var(--ldc-D); }
+.ldc .g-U { color: var(--ldc-U); }
+.ldc .g-ign { color: var(--ldc-ign); }
+.ldc-editor .cm-editor { height: 100%; }
+.ldc-editor .cm-editor.cm-focused { outline: none; }
+.ldc-diff .cm-mergeView { max-height: 100%; }
+.ldc-diff .cm-editor { font-size: 12px; }
+.ldc-diff .cm-editor.cm-focused { outline: none; }
+.ldc-diff .cm-collapsedLines { font-family: inherit; font-size: 11px; }
+.ldc-rows button:focus-visible, .ldc-tabs [role="tab"]:focus-visible { outline: 1px solid var(--ldc-focus); outline-offset: -1px; }

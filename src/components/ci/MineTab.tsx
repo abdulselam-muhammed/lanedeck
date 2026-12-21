@@ -125,9 +125,11 @@ function MachineGroup({ m, local, compact = false }: { m: MachineState; local: b
         {m.checkedAt && m.runners.length > 0 && <Pill>{busy} of {m.runners.length} busy</Pill>}
         <span className="ms-auto text-theme-xs text-muted">{local ? "docker in WSL" : "docker over ssh"}</span>
       </div>
-      {m.stale && <Callout>{m.stale}</Callout>}
+      {m.stale && <Callout>{m.stale}{m.lastOkAt ? ` Last good reading: ${new Date(m.lastOkAt).toLocaleString("en-GB")}.` : ""}</Callout>}
       {m.error && <Callout tone="error">{m.error}</Callout>}
-      {!m.checkedAt ? (
+      {!m.checkedAt && m.stale ? (
+        <p className="text-theme-sm text-muted">No reading yet since the dashboard started.</p>
+      ) : !m.checkedAt ? (
         <Hourglass label={`Reading ${label}`} />
       ) : local && !m.installed ? (
         <p className="text-theme-sm text-muted">Not installed yet (WSL distro {distro} not found). The owner installs them; this panel only watches.</p>

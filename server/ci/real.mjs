@@ -44,11 +44,19 @@ const REPO_RE = /^[\w.-]+\/[\w.-]+$/;
 const RUNNER_IMAGE = new RegExp(config.machine.runnerImage, 'i');
 const TEAM_NAME = config.machine.teamName ? new RegExp(config.machine.teamName, 'i') : /$^/;   // the team runners of the remote machines (the image test already matches them; the name is the fallback)
 const RUNNER_NAME = config.machine.runnerName ? new RegExp(config.machine.runnerName, 'i') : /$^/; // optional: runners recognised by container name (the image test is the default)
+// `docker ps --format '{{json .}}'` makes Docker compute every container's Size (the writable layer), which takes over
+// 15 s on a big runner container. Ask for only the fields we read; each is cheap. Never `{{json .}}`, never .Size / .Mounts.
+export const PS_FORMAT = '{"ID":{{json .ID}},"Names":{{json .Names}},"Image":{{json .Image}},"Status":{{json .Status}}}';
+export const PS_ARGS = ['docker', 'ps', '--format', PS_FORMAT];
+// `docker stats --no-stream` never computes sizes, but name the fields anyway.
+export const STATS_FORMAT = '{"Name":{{json .Name}},"CPUPerc":{{json .CPUPerc}},"MemUsage":{{json .MemUsage}}}';
+const PS_TIMEOUT_WSL = 45000;
 const CONTAINER_RE = /^[\w.-]+$/;
 const BUDGET = config.github.rateBudgetPerHour;                 // billed (non-304) GitHub requests per hour we aim to stay under
 const MIN_RATE = 400;               // below this remaining rate limit only this machine's jobs are followed
 const CPU_BUSY = 80;                // % CPU of the runner container that means "something is running"
 const GH_PARALLEL = 4;
+const WSL_LIST_MS = 30000;          // `wsl -l -v` timeout
 // Pace levels 0..4 by billed requests per hour (4 = rate limit low).
 const PACE = {
   jobStride: [1, 2, 3, 6, Infinity],              // other machines' active jobs: every N x 10 s
@@ -89,10 +97,10 @@ function loadMachines() {
 }
 
 /** How a docker command is run on a machine: the command + argv to spawn (one-shot or long-lived). */
-function transport(m) {
+function transport(m, useWsl = hasWsl()) {
   if (m.kind === 'local') {
     // Windows: docker inside WSL. Linux / macOS: the native docker CLI (args[0] is 'docker').
-    if (hasWsl()) return (args) => [bin.wsl(), ['-d', DISTRO, '-u', 'root', '--', ...args]];
+    if (useWsl) return (args) => [bin.wsl(), ['-d', DISTRO, '-u', 'root', '--', ...args]];
     return (args) => [args[0] === 'docker' ? bin.docker() : args[0], args.slice(1)];
   }
   return (args) => ['ssh', [...SSH_OPTS, m.ssh, ...args.map(shq)]];
@@ -126,7 +134,7 @@ class LogWatch {
     let child;
     try {
       const [cmd, args] = this.m.cmd(['docker', 'logs', '-f', '-t', '--since', since, this.container]);
-      child = safeSpawn(cmd, args, { windowsHide: true, env: { ...process.env, WSL_UTF8: '1' } }, (e) => { this.error = String(e.message || e); });
+      child = this.panel.spawn(cmd, args, { windowsHide: true, env: { ...process.env, WSL_UTF8: '1' } }, (e) => { this.error = String(e.message || e); });
     } catch (e) { this.error = String(e.message || e); setTimeout(() => this.start(), this.backoff); this.backoff = Math.min(this.backoff * 2, 60000); return; }
     this.child = child; this.startT = Date.now(); this.ok = true; this.error = null; this.rest = '';
     this.panel.savePids();
@@ -169,9 +177,13 @@ class LogWatch {
 }
 
 export class RealRunners extends EventEmitter {
-  constructor({ root, gh = GH }) {
+  // `exec`, `spawn` and `wsl` are injectable so tests can fake wsl.exe / docker (the defaults are the real ones).
+  constructor({ root, gh = GH, exec = run, wsl = hasWsl(), spawn = safeSpawn }) {
     super();
     this.gh = gh;
+    this.exec = exec;
+    this.spawn = spawn; // the long-lived `docker logs -f` children (a fake in tests)
+    this.useWsl = wsl;
     this.dir = path.join(root, 'data', 'real');
     fs.mkdirSync(path.join(this.dir, 'logs'), { recursive: true });
     this.reposFile = path.join(this.dir, 'repos.json');
@@ -189,13 +201,16 @@ export class RealRunners extends EventEmitter {
     this.knownBy = kb && typeof kb === 'object' && !Array.isArray(kb) ? kb : { [LOCAL_ID]: [...this.known] };
     // The machines: this PC (its state IS this.state, kept as before) and one state per remote machine (this.state.machines).
     this.machines = loadMachines();
-    for (const m of this.machines) m.cmd = transport(m);
-    this.state = { id: LOCAL_ID, label: LOCAL_LABEL, installed: false, running: false, checkedAt: null, runners: [], error: null, repoCount: this.repos.names.length, known: [...(this.knownBy[LOCAL_ID] || [])], machines: [] };
+    for (const m of this.machines) m.cmd = transport(m, this.useWsl);
+    // The last good picture of this PC (runner list only: no secrets, no command output), kept on disk so a restart while WSL is slow still shows something.
+    this.pictureFile = path.join(this.dir, 'local-picture.json');
+    this.state = { id: LOCAL_ID, label: LOCAL_LABEL, installed: false, running: false, checkedAt: null, lastOkAt: null, runners: [], error: null, repoCount: this.repos.names.length, known: [...(this.knownBy[LOCAL_ID] || [])], machines: [] };
     for (const m of this.machines) {
       if (m.kind === 'local') { m.state = this.state; continue; }
       m.state = { id: m.id, label: m.label, installed: true, running: false, checkedAt: null, runners: [], error: null, stale: null };
       this.state.machines.push(m.state);
     }
+    this.restored = this.loadPicture();
     this.etags = new Map();                          // url -> {etag, body}
     this.watch = new Map();                          // container -> LogWatch
     this.inspect = new Map();                        // container id -> {runnerName, labels, startedAt}
@@ -236,23 +251,29 @@ export class RealRunners extends EventEmitter {
   }
 
   /** One docker command on a machine (over its transport), with a timeout. */
-  async dk(m, args, timeout = 20000) { const [cmd, a] = m.cmd(args); return run(cmd, a, { timeout }); }
+  async dk(m, args, timeout = 20000) { const [cmd, a] = m.cmd(args); return this.exec(cmd, a, { timeout }); }
 
   async discover(m = this.machines[0]) {
     if (m.kind === 'ssh') return this.discoverRemote(m);
-    if (!hasWsl()) return this.discoverNative(m);
-    const l = await run(bin.wsl(), ['-l', '-v'], { timeout: 10000 });
+    if (!this.useWsl) return this.discoverNative(m);
+    // 30 s: `wsl -l -v` took 30 s while a heavy e2e job ran.
+    const l = await this.exec(bin.wsl(), ['-l', '-v'], { timeout: WSL_LIST_MS });
     if (l.missing) { this.state.installed = false; this.state.running = false; this.state.error = `${bin.wsl()} not found: WSL is not available, so the local CI runner cannot be read (use a remote machine in Settings)`; this.recompute(); return; }
-    if (l.code !== 0 && !l.out) return false; // hung or failed: keep the last picture, retry in a few seconds
+    if (l.code !== 0 && !l.out) { // hung or failed: keep the last picture, say so on the card, retry in a few seconds
+      this.state.stale = `WSL is not answering (${l.code === -2 ? `no reply in ${WSL_LIST_MS / 1000} s` : 'the list call failed'}); retrying`;
+      this.recompute();
+      return false;
+    }
     const line = l.out.split(/\r?\n/).map((s) => s.replace(/^\s*\*?\s*/, '').trim()).find((s) => s.split(/\s+/)[0] === DISTRO);
     this.state.installed = !!line;
     this.state.running = !!line && /\bRunning\b/i.test(line);
     this.state.checkedAt = new Date().toISOString();
-    if (!this.state.running) { this.setRunners(m, []); return; }
+    if (!this.state.running) { this.state.stale = null; this.state.lastOkAt = this.state.checkedAt; this.restored = false; this.setRunners(m, []); return; }
     // 45 s: with both runners in heavy e2e jobs the WSL service can answer slowly. A timeout keeps the last
     // good picture (marked stale) instead of showing an error; a real docker failure is still shown.
-    const ps = await this.dk(m, ['docker', 'ps', '--format', '{{json .}}'], 45000);
-    if (ps.code === -2) { this.state.stale = `docker ps in ${DISTRO} slow (WSL busy); showing the last reading`; this.recompute(); return false; }
+    const ps = await this.dk(m, PS_ARGS, PS_TIMEOUT_WSL);
+    // The distro answered `wsl -l -v` above, so a timeout here is docker ps itself, not WSL being busy.
+    if (ps.code === -2) { this.state.stale = `docker ps in ${DISTRO} timed out after ${PS_TIMEOUT_WSL / 1000} s; showing the last reading`; this.recompute(); return false; }
     if (ps.code !== 0) {
       // wsl.exe writes its own failures (E_UNEXPECTED, service timeouts) to stdout in UTF-16, so stderr is often empty.
       const why = `${ps.err || ''} ${ps.out || ''}`.replace(/\u0000/g, '').replace(/\s+/g, ' ').trim().slice(-200);
@@ -272,10 +293,10 @@ export class RealRunners extends EventEmitter {
   async discoverNative(m) {
     const st = this.state;
     st.checkedAt = new Date().toISOString();
-    const ps = await this.dk(m, ['docker', 'ps', '--format', '{{json .}}'], 30000);
+    const ps = await this.dk(m, PS_ARGS, 30000);
     if (ps.missing) { st.installed = false; st.running = false; st.stale = null; st.error = `docker CLI not found on this ${platformName()} machine: the local CI panel is off (install docker, or add a remote machine in Settings)`; this.setRunners(m, []); return; }
     st.installed = true;
-    if (ps.code === -2) { st.stale = 'docker ps slow; showing the last reading'; this.recompute(); return false; }
+    if (ps.code === -2) { st.stale = 'docker ps timed out after 30 s; showing the last reading'; this.recompute(); return false; }
     if (ps.code !== 0) { st.running = false; st.stale = null; st.error = `docker is installed but not answering: ${scrub(`${ps.err || ''}`).replace(/\s+/g, ' ').trim().slice(-160) || `exit ${ps.code}`}`; this.recompute(); return false; }
     st.running = true;
     return this.readContainers(m, ps.out);
@@ -285,7 +306,7 @@ export class RealRunners extends EventEmitter {
   async discoverRemote(m) {
     const st = m.state;
     st.checkedAt = new Date().toISOString();
-    const ps = await this.dk(m, ['docker', 'ps', '--format', '{{json .}}'], 30000);
+    const ps = await this.dk(m, PS_ARGS, 30000);
     if (ps.code !== 0) {
       const why = scrub(`${ps.err || ''} ${ps.out || ''}`).replace(/\u0000/g, '').replace(/\s+/g, ' ').trim().slice(-200);
       const unreachable = ps.code === -2 || ps.code === -1 || ps.code === 255; // timeout / spawn failed / ssh itself failed
@@ -302,6 +323,8 @@ export class RealRunners extends EventEmitter {
     const st = m.state;
     st.stale = null;
     st.error = null;
+    st.lastOkAt = new Date().toISOString();
+    if (m.kind === 'local') this.restored = false;
     const cs = psOut.split(/\r?\n/).filter(Boolean).map((x) => { try { return JSON.parse(x); } catch { return null; } })
       .filter((c) => c && CONTAINER_RE.test(c.Names) && (RUNNER_IMAGE.test(c.Image) || RUNNER_NAME.test(c.Names) || (m.kind === 'ssh' && TEAM_NAME.test(c.Names))));
     const runners = [];
@@ -323,6 +346,29 @@ export class RealRunners extends EventEmitter {
       runners.push({ ...prev, mid: m.id, key, container: c.Names, image: c.Image, status: c.Status, ...info });
     }
     this.setRunners(m, runners);
+    if (m.kind === 'local') this.savePicture();
+  }
+
+  /** Reads the saved picture of this PC: it is shown marked stale until a fresh reading arrives. True when one was loaded. */
+  loadPicture() {
+    const j = readJson(this.pictureFile);
+    if (!j || j.version !== 1 || !Array.isArray(j.runners) || !j.runners.length || !Number.isFinite(Date.parse(j.savedAt))) return false;
+    const str = (v) => (typeof v === 'string' ? v.slice(0, 200) : undefined);
+    const runners = j.runners.slice(0, 20).filter((r) => r && typeof r.container === 'string' && CONTAINER_RE.test(r.container))
+      .map((r) => ({ mid: LOCAL_ID, key: r.container, container: r.container, image: str(r.image), status: str(r.status), runnerName: str(r.runnerName), labels: str(r.labels), startedAt: str(r.startedAt) }));
+    if (!runners.length) return false;
+    Object.assign(this.state, { installed: true, running: true, checkedAt: j.savedAt, lastOkAt: j.savedAt, runners });
+    this.state.stale = `Showing the last reading from ${j.savedAt}; waiting for a fresh one`;
+    return true;
+  }
+
+  /** Saves the runner list of this PC (names, images, docker status text) when it changed or is older than 5 min. */
+  savePicture() {
+    const runners = this.state.runners.map((r) => ({ container: r.container, image: r.image, status: r.status, runnerName: r.runnerName, labels: r.labels, startedAt: r.startedAt }));
+    const body = JSON.stringify(runners);
+    if (body === this.lastPicture && Date.now() - (this.lastPictureAt || 0) < 300000) return;
+    this.lastPicture = body; this.lastPictureAt = Date.now();
+    try { writeJson(this.pictureFile, { version: 1, savedAt: this.state.lastOkAt, runners }); } catch { /* best effort */ }
   }
 
   /** Runners of every machine, this PC first. */
@@ -356,8 +402,8 @@ export class RealRunners extends EventEmitter {
 
   async dockerStats(m = this.machines[0]) {
     const cs = m.state.runners;
-    if (!m.state.running || !cs.length) return;
-    const st = await this.dk(m, ['docker', 'stats', '--no-stream', '--format', '{{json .}}', ...cs.map((c) => c.container)], 15000);
+    if (!m.state.running || !cs.length || (m.kind === 'local' && this.restored)) return; // a restored picture is not read again until docker answers
+    const st = await this.dk(m, ['docker', 'stats', '--no-stream', '--format', STATS_FORMAT, ...cs.map((c) => c.container)], 15000);
     for (const x of st.out.split(/\r?\n/).filter(Boolean)) {
       let j; try { j = JSON.parse(x); } catch { continue; }
       const r = cs.find((c) => c.container === j.Name);

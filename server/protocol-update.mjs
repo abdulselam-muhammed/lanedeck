@@ -7,7 +7,7 @@
 // the user presses "Update" and confirms (old PROTOCOL.md kept as .lanedeck/_PROTOCOL.previous.md, an old block appended to
 // .lanedeck/_rules.previous.md). Content carrying a HIGHER rules revision (<!-- lanedeck rules: N -->; no marker = 1) was written by a
 // newer lanedeck and is never replaced. BUMP THE REVISION in templates/PROTOCOL.md and templates/AGENTS-block.md whenever their text
-// changes. A write that fails is remembered per file (mtime + size) so the automatic pass does not retry until the file changes.
+// changes. A write that fails is remembered per file (mtime + size + time) so the automatic pass does not retry until the file changes, or once after an hour.
 // Every read and write goes through server/safepath.mjs.
 import fs from "node:fs";
 import path from "node:path";
@@ -62,8 +62,9 @@ function inspect(root) {
   return { protocol: proto == null ? null : classifyProtocol(proto), blocks };
 }
 
-// ---- a write that failed is not retried until the file changes (mtime + size), so the watcher does not loop ----
-const failures = new Map(); // full path -> { sig, reason }
+// ---- a write that failed is not retried until the file changes (mtime + size) or an hour has passed, so the watcher does not loop ----
+const RETRY_MS = 60 * 60 * 1000;
+const failures = new Map(); // full path -> { sig, reason, at }
 const sigOf = (p) => { try { const s = fs.lstatSync(p); return `${s.mtimeMs}:${s.size}`; } catch { return "missing"; } };
 const reasonOf = (e) => (e?.unsafe ? e.message : `${e?.code || "error"}: the file is read-only, locked or cannot be written`);
 
@@ -83,14 +84,14 @@ export function gitBusy(root) {
  * Replace the managed content whose state (read again right before the write) is in `states`. Returns what was written and what failed.
  * `skipFailed`: do not retry a file whose last write failed and which has not changed since (the automatic pass).
  */
-function apply(root, states, { skipFailed = false } = {}) {
+function apply(root, states, { skipFailed = false, now = Date.now() } = {}) {
   const done = { protocol: false, blocks: [], errors: [] };
   const attempt = (file, p, fn) => {
     const known = failures.get(p);
-    if (skipFailed && known && known.sig === sigOf(p)) { done.errors.push({ file, reason: known.reason }); return false; }
+    if (skipFailed && known && known.sig === sigOf(p) && now - known.at < RETRY_MS) { done.errors.push({ file, reason: known.reason }); return false; }
     try { fn(); failures.delete(p); return true; } catch (e) {
       const reason = reasonOf(e);
-      failures.set(p, { sig: sigOf(p), reason });
+      failures.set(p, { sig: sigOf(p), reason, at: now });
       done.errors.push({ file, reason });
       return false;
     }
@@ -140,7 +141,7 @@ function apply(root, states, { skipFailed = false } = {}) {
  * (what is still out of date, whether pressing Update overwrites an edit, and what could not be written). Content from a newer
  * lanedeck is not reported. Never throws: a folder that cannot be read safely simply reports nothing.
  */
-export function protocolUpdate(repoPath, { auto = true } = {}) {
+export function protocolUpdate(repoPath, { auto = true, now = Date.now() } = {}) {
   const none = { protocol: false, blocks: [], edited: false, errors: [] };
   try {
     const root = rootOf(repoPath);
@@ -148,7 +149,7 @@ export function protocolUpdate(repoPath, { auto = true } = {}) {
     let found = inspect(root);
     let errors = [];
     if (auto && (found.protocol === "old" || found.blocks.some((b) => b.state === "old")) && !gitBusy(root)) {
-      errors = apply(root, ["old"], { skipFailed: true }).errors;
+      errors = apply(root, ["old"], { skipFailed: true, now }).errors;
       found = inspect(root);
     }
     const out = (s) => s === "old" || s === "edited";

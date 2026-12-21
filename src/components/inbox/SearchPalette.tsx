@@ -18,7 +18,13 @@ const PAGES: [string, string, string][] = [
   ["~/questions", "help", "inbox.search.p.questions"],
   ["~/inbox", "inbox", "inbox.search.p.inbox"],
   ["~/prs", "list-checks", "inbox.search.p.prs"],
+  ["~/issues", "circle-dot", "issues.nav"],
+  ["~/projects", "layout-grid", "gp.nav"],
   ["~/flow", "map", "{flow}"],
+  ["~/files", "orbit", "{files}"],
+  ["~/git", "git-branch", "{git}"],
+  ["~/code", "code", "{code}"],
+  ["~/telegram", "send", "{telegram}"],
   ["~/branch", "git-fork", "{branchPage} ({branch})"],
   ["/agents", "bot", "inbox.search.p.agents"],
   ["/devices", "monitor", "inbox.search.p.devices"],
@@ -40,7 +46,7 @@ export default function SearchPalette({ open, onClose }: { open: boolean; onClos
   const list = useRef<HTMLUListElement>(null);
 
   const all = useMemo<Hit[]>(() => {
-    const out: Hit[] = PAGES.map(([h0, icon, raw]) => { const href = h0.startsWith("~") ? base + h0.slice(1) : h0; const title = (raw.startsWith("inbox.") ? t(raw) : raw).replace("{branch}", branch).replace("{flow}", t("nav.flow")).replace("{skills}", t("nav.skills")).replace("{branchPage}", t("nav.branch")); return { id: "p:" + href, group: "pages", icon, title, sub: href, href, hay: title + " " + href }; });
+    const out: Hit[] = PAGES.map(([h0, icon, raw]) => { const href = h0.startsWith("~") ? base + h0.slice(1) : h0; const title = (/^(inbox|issues|gp)./.test(raw) ? t(raw) : raw).replace("{branch}", branch).replace("{flow}", t("nav.flow")).replace("{files}", t("fmap.nav")).replace("{skills}", t("nav.skills")).replace("{branchPage}", t("nav.branch")).replace("{git}", t("git.nav")).replace("{code}", t("code.nav")).replace("{telegram}", t("telegram.nav")); return { id: "p:" + href, group: "pages", icon, title, sub: href, href, hay: title + " " + href }; });
     for (const n of tree.nodes.values()) {
       const a = n.agent;
       const f = n.file;

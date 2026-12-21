@@ -131,6 +131,7 @@ function stepsOf(text) {
   return out;
 }
 /** The AI's step: the one that names the files it writes. The human's "send the prompt" step and a legacy "review the map" step are not it. */
+const SETUP_QUIET_MS = 10 * 60 * 1000;
 const isAiStep = (s) => /\b(?:project|map)\.md\b/i.test(s.text);
 
 /**
@@ -163,18 +164,25 @@ export function archiveSetupFile(inboxDir, repoPath) {
 /**
  * The setup file finishes by itself: when project.md and map.md exist in .lanedeck/ and the AI's step in `## Steps` (the one
  * naming project.md / map.md) is ticked. The human has nothing to tick (an old "review the map" step no longer blocks).
- * It never archives while a file is missing, and never while it has an unanswered `## Q1 — ...` question (the same rule as
+ * If the AI forgot to tick its step, it also finishes once both files are at least 10 minutes old. It never archives while a file is missing, and never while it has an unanswered `## Q1 — ...` question (the same rule as
  * the Questions page and the auto-archive: hasOpenQuestions in server/archive.mjs), because `_archive/` is never listed and
  * the question would vanish.
  */
-export function archiveSetup(inboxDir, file, repoPath) {
+export function archiveSetup(inboxDir, file, repoPath, now = Date.now()) {
   if (!file || !repoPath) return false;
   const ai = stepsOf(file.text).filter(isAiStep);
-  if (!(ai.length > 0 && ai.every((s) => s.done))) return false;
+  const ticked = ai.length > 0 && ai.every((s) => s.done);
   if (hasOpenQuestions(file.text, true)) return false;
   try {
     const root = repoRoot(repoPath);
-    for (const f of ["project.md", "map.md"]) if (readPlain(safePath(root, [PROTOCOL_DIR, f])) == null) return false;
+    let newest = 0;
+    for (const f of ["project.md", "map.md"]) {
+      const p = safePath(root, [PROTOCOL_DIR, f]);
+      if (readPlain(p) == null) return false;
+      newest = Math.max(newest, fs.statSync(p).mtimeMs);
+    }
+    // The AI forgot to tick its step: both files exist and have been quiet for a while, so it is not still writing.
+    if (!ticked && now - newest < SETUP_QUIET_MS) return false;
   } catch { return false; }
   return archiveSetupFile(inboxDir, repoPath);
 }

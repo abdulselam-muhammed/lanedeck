@@ -2,11 +2,8 @@
 export type ArchivedItem = {
   id: string;
   original: string;
-  kind: "file" | "dir";
   archivedAt: string;
   by: "manual" | "auto";
-  mtime: number | null;
-  size: number | null;
   title: string | null;
   missing: boolean;
 };
@@ -33,6 +30,8 @@ const changed = <T,>(v: T): T => {
 };
 
 export const listArchived = (project: string) => call<{ items: ArchivedItem[] }>(project, "GET", "").then((r) => r.items);
+/** How many archived items are still there (the Inbox tab's counter): a number, not the list. */
+export const countArchived = (project: string) => call<{ count: number }>(project, "GET", "?count=1").then((r) => r.count);
 export const archiveFiles = (project: string, names: string[], o: { skipOpenQuestions?: boolean; olderThanDays?: number } = {}) =>
   call<ArchiveResult>(project, "POST", "", { names, ...o }).then(changed);
 export const restoreArchived = (project: string, ids: string[] | "all") =>

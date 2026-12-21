@@ -1,9 +1,10 @@
 "use client";
-// Machine load (GET /api/load, sampled by the server every ~5 s): one poll for the whole shell, shared by the
-// banner (every page) and the "Machine load" page. Polls only while the tab is visible.
+// Machine load (sampled by the server every ~5 s): pushed on the tab's one live channel and shared by the banner, the status
+// bar (every page) and the "Machine load" page, which also holds the history (src/lib/live/machine.ts). No poll.
 import React from "react";
+import { useMachineLoad } from "@/lib/live/useMachine";
 
-export type LoadGroup = { key: string; label: string; kind: string; count: number; memMB: number; cores: number; tools: string[]; ageS: number };
+export type LoadGroup = { key: string; label: string; count: number; memMB: number; cores: number; tools: string[]; ageS: number };
 export type LoadContainer = { name: string; image: string; status: string; project: string | null; ageS: number | null; e2e: boolean };
 export type LoadData = {
   machines?: { id: string; label: string }[];
@@ -23,31 +24,9 @@ export type LoadData = {
   status?: { sampler: { ok: boolean; reason: string | null }; docker: { ok: boolean; reason: string | null } };
 };
 
-const Ctx = React.createContext<{ data: LoadData | null; error: boolean }>({ data: null, error: false });
-export const useLoad = () => React.useContext(Ctx);
-
-export function LoadProvider({ children }: { children: React.ReactNode }) {
-  const [data, setData] = React.useState<LoadData | null>(null);
-  const [error, setError] = React.useState(false);
-  React.useEffect(() => {
-    let stop = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const tick = async () => {
-      if (!document.hidden) {
-        try {
-          const r = await fetch("/api/load", { cache: "no-store" });
-          if (!stop && r.ok) { setData(await r.json()); setError(false); }
-        } catch { if (!stop) setError(true); }
-      }
-      if (!stop) timer = setTimeout(tick, 5000);
-    };
-    tick();
-    const onVis = () => { if (!document.hidden) { clearTimeout(timer); tick(); } };
-    document.addEventListener("visibilitychange", onVis);
-    return () => { stop = true; clearTimeout(timer); document.removeEventListener("visibilitychange", onVis); };
-  }, []);
-  return <Ctx.Provider value={{ data, error }}>{children}</Ctx.Provider>;
-}
+/** The machine load, pushed on the tab's live channel (src/lib/live/machine.ts). `full`: the Load page's history, processes and
+ *  docker; without it, the numbers every page shows (current, thresholds, alert, kernel). */
+export const useLoad = (full = false) => useMachineLoad(full);
 
 // ---- remote machines (read-only over ssh; the server samples one only while this hook is polling it) ----
 export type MachineRef = { id: string; label: string };
@@ -66,6 +45,8 @@ export type RemoteLoad = {
   procs?: RemoteProc[]; containers?: RemoteContainer[];
   ci?: { running: boolean; job: boolean; busyFor: number | null };
 };
+/** GET /api/load?machine=<id>&brief=1: a device card's numbers (server/load/remote.mjs). */
+export type RemoteBrief = Pick<RemoteLoad, "ready" | "reachable" | "lastSeen" | "thresholds" | "current"> & { containerCount: number | null };
 
 /** Polls /api/load?machine=<id> every 5 s while the tab is visible (the server samples the remote every ~10 s, only while polled). */
 export function useRemoteLoad(machine: string | null) {

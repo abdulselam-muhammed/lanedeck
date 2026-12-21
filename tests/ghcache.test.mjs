@@ -29,9 +29,9 @@ test("a non-zero exit with no HTTP head is a failure and is refunded", async () 
   assert.deepEqual(r.counts(), { spent: 1, refunded: 1 });
 });
 
-test("other error statuses (404, 403) stay failures", async () => {
+test("other error statuses (404, 403) stay failures; a 404 says so", async () => {
   const r = rig([{ err: exit1, out: "HTTP/2.0 404 Not Found\r\n\r\n{}" }]);
-  assert.deepEqual(await r.get(), { failed: true });
+  assert.deepEqual(await r.get(), { failed: true, notFound: true });
 });
 
 test("a 304 without a cached body is a failure, not an empty answer", async () => {

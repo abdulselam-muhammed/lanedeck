@@ -9,6 +9,7 @@ import config from "../config.mjs";
 import { spend, usedUpText } from "../budget.mjs";
 import { killTree, safeSpawn } from "../platform.mjs";
 import { attention, isBot, needsCount, pendingMention, prGroup, replyState } from "./logic.mjs";
+import { sendJsonTagged } from "../etag.mjs";
 
 const FRESH_MS = 150e3;
 const FORCE_MS = 20e3;
@@ -119,7 +120,7 @@ export function errorCode(text) {
   return "failed";
 }
 
-function run(cmd, args, timeout = 45000) {
+export function run(cmd, args, timeout = 45000) {
   return new Promise((resolve) => {
     let done = false, c;
     const finish = (v) => { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
@@ -166,7 +167,9 @@ export function createMine({ boardOf, projectOf }) {
     const board = boardOf(pid);
     const P = projectOf(pid);
     const base = s.data ? buildMine(s.data, board, P?.repo || null) : { me: board?.me || null, repo: P?.repo || null, issues: [], prs: null, asked: [], counts: null, attention: [] };
-    return { ...base, at: s.at, error: s.error, boardLoading: !board || !!board.loading || !board.readAt, boardError: board?.error || null };
+    // no repo: there is no board to wait for (a page that saw "loading" re-read every 5 s, forever)
+    const noRepo = !P?.repo;
+    return { ...base, at: s.at, error: s.error, boardLoading: !noRepo && (!board || !!board.loading || !board.readAt), boardError: board?.error || null };
   }
 
   return {
@@ -178,13 +181,15 @@ export function createMine({ boardOf, projectOf }) {
       };
       if (req.method !== "GET") return reply(405, { error: "read-only" }), true;
       if (!projectOf(pid)) return reply(404, { error: "unknown project" }), true;
-      if (!state.has(pid)) state.set(pid, { data: null, at: 0, error: null, busy: null, forcedAt: 0 });
+      // the project's repo changed (a save in Settings, a remote added in git): what was read for the old one is not an answer
+      if (!state.has(pid) || state.get(pid).repo !== projectOf(pid).repo) state.set(pid, { data: null, at: 0, error: null, busy: null, forcedAt: 0, repo: projectOf(pid).repo });
       const s = state.get(pid);
       const force = url.searchParams.has("refresh") && Date.now() - s.forcedAt > FORCE_MS;
       if (force) s.forcedAt = Date.now();
       if (force || (!s.data && !s.error)) await refresh(pid);
       else if (Date.now() - s.at > FRESH_MS) refresh(pid);
-      return reply(200, answer(pid)), true;
+      // ETag: the 60 s re-read of an open page is a 304 while nothing moved (src/lib/mine/useMine.ts revalidates)
+      return sendJsonTagged(req, res, answer(pid)), true;
     },
   };
 }

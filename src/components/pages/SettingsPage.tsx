@@ -7,15 +7,17 @@ import { Card, CardHead, PageHeader } from "@/components/inbox/bits";
 import { Icon } from "@/components/inbox/IconSprite";
 import { useInbox } from "@/components/inbox/InboxContext";
 import { useLoad } from "@/components/load/LoadContext";
+import { useMachineInfo } from "@/lib/live/useMachine";
 import { useConfig, useT } from "@/context/ConfigContext";
 import { GH_SECTIONS } from "@/lib/notify/useNotify";
 import { useTheme } from "@/context/ThemeContext";
 import { Modal } from "@/components/ui/modal";
 import { useConfirm } from "@/components/ui/dialog/DialogProvider";
 import { SetupDialog } from "@/components/setup/Setup";
+import Link from "next/link";
 import { setupApi } from "@/lib/setup";
 import {
-  api, ApiError, tr, type Detected, type Devices, type MachineCfg, type Probe, type ProjectCfg, type Reviewer, type Settings, type TextKey,
+  api, ApiError, tr, type Detected, type Devices, type GitFacts, type MachineCfg, type Probe, type ProjectCfg, type Reviewer, type Settings, type TextKey,
 } from "@/lib/settings";
 
 const TABS = ["general", "devices", "projects", "monitoring", "notifications", "advanced"] as const;
@@ -109,6 +111,7 @@ export default function SettingsPage() {
   const [csrf, setCsrf] = useState("");
   const [token, setToken] = useState<string | null>(null);
   const [saved, setSaved] = useState<Settings | null>(null);
+  const [gitFacts, setGitFacts] = useState<Record<string, GitFacts>>({});
   const [draft, setDraft] = useState<Settings | null>(null);
   const [meta, setMeta] = useState<{ path: string; backups: string[] }>({ path: "", backups: [] });
   const [loadErr, setLoadErr] = useState<string | null>(null);
@@ -122,7 +125,7 @@ export default function SettingsPage() {
   const load = useCallback(async () => {
     try {
       const r = await api.load();
-      setCsrf(r.csrf); setToken(r.accessToken ?? null); setSaved(r.settings); setDraft(clone(r.settings)); setMeta({ path: r.path, backups: r.backups });
+      setCsrf(r.csrf); setToken(r.accessToken ?? null); setSaved(r.settings); setDraft(clone(r.settings)); setMeta({ path: r.path, backups: r.backups }); setGitFacts(r.detected ?? {});
       setLoadErr(r.invalid);
     } catch (e) { setLoadErr(e instanceof Error ? e.message : t("unreachable")); }
   }, [t]);
@@ -213,7 +216,7 @@ export default function SettingsPage() {
       )}
 
       {tab === "projects" && (
-        <ProjectsTab t={t} csrf={csrf} addSignal={addSignal} projects={draft.projects} setProjects={(p) => set((d) => { d.projects = p; })} errKey={err?.tab === "projects" ? err.key : undefined} errMsg={err?.tab === "projects" ? err.message : null}
+        <ProjectsTab t={t} csrf={csrf} gitFacts={gitFacts} savedIds={saved.projects.map((p) => p.id)} addSignal={addSignal} projects={draft.projects} setProjects={(p) => set((d) => { d.projects = p; })} errKey={err?.tab === "projects" ? err.key : undefined} errMsg={err?.tab === "projects" ? err.message : null}
           foot={<Foot tb="projects" changed={dirty(draft.projects, saved.projects)} onReset={() => set((d) => { d.projects = clone(saved.projects); })}
             onSave={() => save("projects", (base, d) => { base.projects = d.projects; return base; })} />} />
       )}
@@ -555,19 +558,20 @@ function AutoArchive({ t, value, onChange }: { t: (k: TextKey) => string; value:
 }
 
 const emptyProject = (id: string): ProjectCfg => ({
-  id, name: id, repoPath: null, repo: null, defaultBranch: "main", gateCheck: null, inboxDir: null, claudeProjectDir: null, me: null,
+  id, name: id, repoPath: null, repo: null, defaultBranch: null, gateCheck: null, inboxDir: null, claudeProjectDir: null, me: null,
   reviewers: [], reviewMarkers: { fail: ["CHANGES REQUESTED", "NOT PASS"], ask: ["what is missing", "\\bFIX\\b"], pass: ["^\\W*(APPROVE[DS]?|LGTM)"] }, boardFiles: [], holds: {}, profile: null, languages: null,
 });
 
-function ProjectsTab({ t, csrf, addSignal, projects, setProjects, errKey, errMsg, foot }: {
-  t: (k: TextKey, vars?: Record<string, string | number>) => string; csrf: string; addSignal?: number; projects: ProjectCfg[]; setProjects: (p: ProjectCfg[]) => void; errKey?: string; errMsg: string | null; foot: React.ReactNode;
+function ProjectsTab({ t, csrf, gitFacts, savedIds, addSignal, projects, setProjects, errKey, errMsg, foot }: {
+  t: (k: TextKey, vars?: Record<string, string | number>) => string; csrf: string; gitFacts: Record<string, GitFacts>; savedIds: string[]; addSignal?: number; projects: ProjectCfg[]; setProjects: (p: ProjectCfg[]) => void; errKey?: string; errMsg: string | null; foot: React.ReactNode;
 }) {
+  const app = useT(); // the Telegram strings live with the app dictionary
   const [edit, setEdit] = useState<number | null>(null);
   const [adding, setAdding] = useState(!!addSignal);
   useEffect(() => { if (addSignal) setAdding(true); }, [addSignal]);
   const patch = (i: number, fn: (p: ProjectCfg) => void) => { const n = clone(projects); fn(n[i]); setProjects(n); };
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-1 gap-3">
       <Card>
         <CardHead title={t("tab.projects")} desc={t("prj.first")}>
           <button className={btnPrimary} onClick={() => setAdding(true)}><Icon name="plus" className="s14" />{t("prj.add")}</button>
@@ -576,7 +580,7 @@ function ProjectsTab({ t, csrf, addSignal, projects, setProjects, errKey, errMsg
           {projects.map((p, i) => (
             <li key={i} className="flex items-center gap-2 px-3 py-2 text-theme-sm">
               <span className="font-medium">{p.name}</span>
-              <span className="mono truncate text-theme-xs text-muted" dir="ltr">{p.repo ?? p.repoPath ?? ""}</span>
+              <span className="mono min-w-0 truncate text-theme-xs text-muted" dir="ltr">{p.repo ?? p.repoPath ?? ""}</span>
               {i === 0 && <Chip ok>1</Chip>}
               <button className={`${btnGhost} ms-auto`} onClick={() => setEdit(edit === i ? null : i)}>{t("edit")}</button>
               <button className={btnGhost} title={t("remove")} disabled={projects.length < 2} onClick={() => { setProjects(projects.filter((_, j) => j !== i)); setEdit(null); }}><Icon name="x" className="s14" /></button>
@@ -588,7 +592,19 @@ function ProjectsTab({ t, csrf, addSignal, projects, setProjects, errKey, errMsg
         {foot}
       </Card>
       {edit != null && projects[edit] && (
-        <Card><ProjectForm t={t} p={projects[edit]} k={`projects[${edit}]`} errKey={errKey} errMsg={errMsg} onChange={(fn) => patch(edit, fn)} /></Card>
+        <>
+          <Card><ProjectForm t={t} p={projects[edit]} git={gitFacts[projects[edit].id] ?? null} k={`projects[${edit}]`} errKey={errKey} errMsg={errMsg} onChange={(fn) => patch(edit, fn)} /></Card>
+          <Card>
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2.5 text-theme-sm text-muted">
+              {app("telegram.moved")}
+              {savedIds.includes(projects[edit].id) && (
+                <Link href={`/p/${projects[edit].id}/telegram`} className="font-medium text-brand-600 hover:underline dark:text-brand-400">
+                  {app("telegram.movedOpen")} <span aria-hidden="true" className="inline-block rtl:rotate-180">→</span>
+                </Link>
+              )}
+            </p>
+          </Card>
+        </>
       )}
       <AddProject t={t} csrf={csrf} open={adding} onClose={() => setAdding(false)}
         onAdd={(p) => { setProjects([...projects, p]); setEdit(projects.length); setAdding(false); }} taken={projects.map((p) => p.id)} />
@@ -596,8 +612,8 @@ function ProjectsTab({ t, csrf, addSignal, projects, setProjects, errKey, errMsg
   );
 }
 
-function ProjectForm({ t, p, k, errKey, errMsg, onChange, detected }: {
-  t: (k: TextKey, vars?: Record<string, string | number>) => string; p: ProjectCfg; k: string; errKey?: string; errMsg: string | null; onChange: (fn: (p: ProjectCfg) => void) => void; detected?: Detected | null;
+function ProjectForm({ t, p, k, errKey, errMsg, onChange, detected, git }: {
+  t: (k: TextKey, vars?: Record<string, string | number>) => string; p: ProjectCfg; k: string; errKey?: string; errMsg: string | null; onChange: (fn: (p: ProjectCfg) => void) => void; detected?: Detected | null; git?: GitFacts | null;
 }) {
   const e = (f: string) => (errKey && errKey.startsWith(`${k}.${f}`) ? errMsg : null);
   const uiLang = useConfig().ui.lang;
@@ -606,9 +622,15 @@ function ProjectForm({ t, p, k, errKey, errMsg, onChange, detected }: {
   return (
     <div className="grid gap-2 p-3 sm:grid-cols-2">
       <Field label={t("prj.name")} hint={t("help.name")} err={e("name") || e("id")}><Txt value={p.name} onChange={(v) => onChange((x) => { x.name = v; })} /></Field>
-      <Field label={t("prj.repo")} hint={t("help.repo")} err={e("repo")}><Txt mono value={p.repo} placeholder="owner/name" onChange={(v) => onChange((x) => { x.repo = orNull(v); })} /></Field>
+      <Field label={t("prj.repo")} hint={t("help.repo")} err={e("repo")}>
+        <Txt mono value={p.repo} placeholder={git?.repo ?? "owner/name"} onChange={(v) => onChange((x) => { x.repo = orNull(v); })} />
+        {!p.repo && git?.repo && <GitHint t={t} text={`${git.repo}`} onSave={() => onChange((x) => { x.repo = git.repo; })} />}
+      </Field>
       <Field label={t("prj.path")} hint={t("help.path")} err={e("repoPath")}><Txt mono value={p.repoPath} onChange={(v) => onChange((x) => { x.repoPath = orNull(v); })} /></Field>
-      <Field label={t("prj.branch")} hint={t("help.branch")} err={e("defaultBranch")}><Txt mono value={p.defaultBranch} onChange={(v) => onChange((x) => { x.defaultBranch = v; })} /></Field>
+      <Field label={t("prj.branch")} hint={t("help.branch")} err={e("defaultBranch")}>
+        <Txt mono value={p.defaultBranch} placeholder={git?.defaultBranch ?? "main"} onChange={(v) => onChange((x) => { x.defaultBranch = orNull(v); })} />
+        {!p.defaultBranch && git?.defaultBranch && <GitHint t={t} text={`${git.defaultBranch}${git.from ? ` (${git.from})` : ""}`} onSave={() => onChange((x) => { x.defaultBranch = git.defaultBranch; })} />}
+      </Field>
       <Field label={t("prj.gate")} hint={t("help.gate")} err={e("gateCheck")}>
         <Txt mono placeholder="not set" value={p.gateCheck} list={`checks-${k}`} onChange={(v) => onChange((x) => { x.gateCheck = orNull(v); })} />
         {detected && <datalist id={`checks-${k}`}>{detected.checks.map((c) => <option key={c} value={c} />)}</datalist>}
@@ -658,6 +680,16 @@ function ProjectForm({ t, p, k, errKey, errMsg, onChange, detected }: {
   );
 }
 
+/** "detected from git: <value>" under a field the user left empty, with a button that writes the value into the field (the page's Save then stores it). */
+function GitHint({ t, text, onSave }: { t: (k: TextKey, vars?: Record<string, string | number>) => string; text: string; onSave: () => void }) {
+  return (
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-theme-xs text-muted">
+      <span>{t("prj.fromGit")}: <span className="mono" dir="ltr">{text}</span></span>
+      <button type="button" className={btnGhost} onClick={onSave}>{t("prj.saveDetected")}</button>
+    </span>
+  );
+}
+
 function AddProject({ t, csrf, open, onClose, onAdd, taken }: {
   t: (k: TextKey, vars?: Record<string, string | number>) => string; csrf: string; open: boolean; onClose: () => void; onAdd: (p: ProjectCfg) => void; taken: string[];
 }) {
@@ -675,7 +707,7 @@ function AddProject({ t, csrf, open, onClose, onAdd, taken }: {
       let id = r.name.toLowerCase().replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "") || "project", n = id, i = 2;
       while (taken.includes(n)) n = `${id}-${i++}`;
       id = n;
-      setP({ ...emptyProject(id), name: r.name, repoPath: r.repoPath, repo: r.repo, defaultBranch: r.defaultBranch || "main", claudeProjectDir: r.claudeProjectDir, gateCheck: r.checks.find((c) => /gate|ci/i.test(c)) ?? null });
+      setP({ ...emptyProject(id), name: r.name, repoPath: r.repoPath, repo: r.repo, defaultBranch: r.defaultBranch, claudeProjectDir: r.claudeProjectDir, gateCheck: r.checks.find((c) => /gate|ci/i.test(c)) ?? null });
     } catch (e) { setD(null); setP(null); setErr(e instanceof Error ? e.message : "error"); } finally { setBusy(false); }
   };
   return (
@@ -737,18 +769,11 @@ function AdvancedTab({ t, saved, path, busy, err, onSave }: {
   );
 }
 
-type Usage = { used: number; limit: number; denied: number; owners: Record<string, { used: number; denied: number }> };
+type Usage = { used: number; limit: number; owners: Record<string, { used: number; denied: number }> };
 
-/** Who spent the GitHub budget in the last hour (from /api/machine), refreshed while the tab is open. */
+/** Who spent the GitHub budget in the last hour: pushed on the tab's live channel when it changes (no poll). */
 function GithubUsage({ t }: { t: ReturnType<typeof useT> }) {
-  const [u, setU] = useState<Usage | null>(null);
-  useEffect(() => {
-    let stop = false;
-    const read = async () => { try { const r = await fetch("/api/machine", { cache: "no-store" }); if (!stop && r.ok) setU((await r.json()).github); } catch { /* retry */ } };
-    void read();
-    const id = setInterval(read, 15000);
-    return () => { stop = true; clearInterval(id); };
-  }, []);
+  const u: Usage | null = useMachineInfo()?.github ?? null;
   const rows = u ? Object.entries(u.owners).sort((a, b) => b[1].used - a[1].used) : [];
   return (
     <div className="mt-3 sm:max-w-sm">

@@ -147,8 +147,8 @@ const ACT_ICONS: [RegExp, string][] = [
   [/^WebFetch$/, "globe"],
   [/^SubagentHandback$/, "check-check"],
 ];
-const actIcon = (tool: string) => ACT_ICONS.find(([re]) => re.test(tool))?.[1] ?? "wrench";
-const actName = (tool: string) => (/^mcp__/.test(tool) ? tool.split("__").pop()! : tool); // an MCP tool: its own name
+export const actIcon = (tool: string) => ACT_ICONS.find(([re]) => re.test(tool))?.[1] ?? "wrench";
+export const actName = (tool: string) => (/^mcp__/.test(tool) ? tool.split("__").pop()! : tool); // an MCP tool: its own name
 const ACT_STATE: Record<string, [string, string]> = {
   run: ["run", "inbox.state.run"],
   wait: ["wait", "inbox.state.wait"],
@@ -277,7 +277,7 @@ export default function AgentSide({ n, subHref }: { n: TreeNode; subHref?: (n: T
           [t("inbox.live.status"), <Chip key="c" n={n} />, false],
           a.model ? ["model", a.model, true] : null,
           a.type && a.type !== "general-purpose" ? [t("inbox.live.type"), a.type, true] : null,
-          a.branch ? [t("inbox.live.branch"), a.branchSource === "session" ? <>{a.branch} <span className="text-muted">({t("inbox.live.fromSession")})</span></> : a.branch, true] : null,
+          a.branch ? [t("inbox.live.branch"), a.branchSource === "unsure" ? <span title={t("inbox.live.fromSession")}>{a.branch}</span> : a.branch, true] : null,
           [t(a.state === "run" ? "inbox.live.runningSince" : "inbox.live.startedOrResumed"), <RelTime key="s" at={a.startedAt} />, false],
           [t("inbox.live.lastActivity"), <RelTime key="l" at={a.lastAt} />, false],
           [t("inbox.live.id"), a.id, true],

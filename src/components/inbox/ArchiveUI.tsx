@@ -5,7 +5,7 @@
 // same view (src/lib/notify/useNotify.ts; kept in lanedeck only, nothing is written to GitHub).
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { archiveFiles, ARCHIVE_CHANGED, ArchivedItem, listArchived, restoreArchived } from "@/lib/inbox/archive";
+import { archiveFiles, ARCHIVE_CHANGED, ArchivedItem, countArchived, listArchived, restoreArchived } from "@/lib/inbox/archive";
 import type { InboxFile } from "@/lib/inbox/model";
 import { isReadme } from "@/lib/inbox/model";
 import { useProject, useT } from "@/context/ConfigContext";
@@ -118,7 +118,7 @@ export function useArchivedCount() {
   const size = tree.nodes.size;
   useEffect(() => {
     let live = true;
-    const load = () => listArchived(id).then((l) => live && setN(l.filter((i) => !i.missing).length)).catch(() => {});
+    const load = () => countArchived(id).then((c) => live && setN(c)).catch(() => {});
     load();
     window.addEventListener(ARCHIVE_CHANGED, load);
     return () => { live = false; window.removeEventListener(ARCHIVE_CHANGED, load); };
@@ -308,7 +308,7 @@ function AgentArchivedRow({ i, busy, checked, onToggle, onRestore }: { i: Archiv
         <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-gray-500 dark:text-gray-400">
           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-400 dark:text-gray-500"><Icon name="bot" className="s14" />{t("ntf.src.agent")}</span>
           <span dir="ltr" className="mono truncate">{t("inbox.archive.was")} {i.original}</span>
-          <span className="tnum">{t("inbox.archive.dateLabel")} {new Date(i.archivedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</span>
+          <span className="tnum">{t("inbox.archive.dateLabel")} {new Date(i.archivedAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</span>
           <span className="tag">{t("inbox.archive.by." + i.by)}</span>
           {i.missing && <span className="text-error-600 dark:text-error-400">{t("inbox.archive.missing")}</span>}
         </span>

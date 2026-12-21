@@ -1,0 +1,7 @@
+/* The waiting hourglass (shared by Runners and Issues): glow, a slow flip, falling sand. */
+.ci-hourglass svg { filter: drop-shadow(0 0 6px rgba(34, 211, 238, 0.55)) drop-shadow(0 0 16px rgba(34, 211, 238, 0.25)); }
+.ci-hourglass-body { transform-origin: 24px 24px; animation: ci-hg-flip 2.4s ease-in-out infinite; }
+.ci-sand-stream { animation: ci-hg-stream 0.6s linear infinite; }
+@keyframes ci-hg-flip { 0%, 80% { transform: rotate(0deg); } 100% { transform: rotate(180deg); } }
+@keyframes ci-hg-stream { to { stroke-dashoffset: -4; } }
+@media (prefers-reduced-motion: reduce) { .ci-hourglass-body, .ci-sand-stream { animation: none; } }

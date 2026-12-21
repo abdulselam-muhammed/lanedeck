@@ -54,7 +54,7 @@ export function wireState(st) {
 /** One machine's status line + runner cards. `container` on the wire is the runner's key (the tail id). */
 function wireMachine(st) {
   return {
-    id: st.id, label: st.label, installed: st.installed, running: st.running, checkedAt: st.checkedAt, error: st.error, stale: st.stale || null, known: st.known || [],
+    id: st.id, label: st.label, installed: st.installed, running: st.running, checkedAt: st.checkedAt, error: st.error, stale: st.stale || null, lastOkAt: st.lastOkAt || null, known: st.known || [],
     runners: st.runners.map((r) => ({
       container: r.key || r.container, docker: r.status, runnerName: r.runnerName, labels: r.labels, startedAt: r.startedAt, cpu: r.cpu, mem: r.mem, busy: r.busy, busyState: r.busyState, since: r.since, source: r.source,
       job: r.job ? { id: r.job.id, name: r.job.name, workflow: r.job.workflow, repo: shortRepo(r.job.repo), pr: r.job.pr, prTitle: r.job.prTitle ? cutText(String(r.job.prTitle), 80) : undefined,

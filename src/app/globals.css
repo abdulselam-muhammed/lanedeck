@@ -543,3 +543,18 @@ html { scrollbar-gutter: stable; }
   .dark .btn-ghost { color: var(--color-gray-200); }
   .btn-ghost:hover:not(:disabled) { background: color-mix(in srgb, currentColor 7%, transparent); }
 }
+
+/* Scrollbars app-wide: thin and quiet like VS Code (no track, no arrows, a soft rounded thumb that brightens on hover).
+   WebKit/Blink get the pseudo-elements; Firefox (and anything without them) gets scrollbar-width/color. .no-scrollbar still hides them. */
+:root { --sb-thumb: rgb(100 110 125 / .32); --sb-thumb-hover: rgb(100 110 125 / .55); }
+.dark { --sb-thumb: rgb(160 170 190 / .22); --sb-thumb-hover: rgb(160 170 190 / .42); }
+*::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
+*::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }
+*::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+*::-webkit-scrollbar-thumb { background-color: var(--sb-thumb); border-radius: 8px; border: 2px solid transparent; background-clip: content-box; min-height: 28px; min-width: 28px; }
+*::-webkit-scrollbar-thumb:hover { background-color: var(--sb-thumb-hover); }
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: var(--sb-thumb) transparent; }
+}
+.custom-scrollbar::-webkit-scrollbar-thumb, .dark .custom-scrollbar::-webkit-scrollbar-thumb { background-color: var(--sb-thumb); }
+.custom-scrollbar::-webkit-scrollbar-thumb:hover { background-color: var(--sb-thumb-hover); }

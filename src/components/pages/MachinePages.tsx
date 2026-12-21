@@ -1,39 +1,20 @@
 "use client";
 // Machine level (not tied to a project): the machine overview at "/" and the devices pages (/devices, /devices/<id>).
-// Data: /api/load (this PC), /api/load?machine=<id> (SSH devices), the shared ci.runners summary, /api/agents (every project), /api/machine (per-project counters).
+// Data: this PC's load, every project's agents and the per-project counters come pushed on the tab's live channel (src/lib/live/machine.ts);
+// /api/load?machine=<id> (SSH devices: the server samples a device over ssh only while it is asked), the shared ci.runners summary.
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Card, CardHead, Empty, KpiStrip, PageHeader } from "@/components/inbox/bits";
 import { useInbox } from "@/components/inbox/InboxContext";
 import { useConfig, useT } from "@/context/ConfigContext";
-import { useLoad, type RemoteLoad } from "@/components/load/LoadContext";
+import { useLoad, type RemoteBrief } from "@/components/load/LoadContext";
 import { DeviceLoad } from "@/components/load/LoadView";
-import { useAllAgents } from "@/components/pages/AgentsPage";
-
-type Summary = { id: string; name: string; questions: number; files: number; behind: number | null; branch: string };
-type MachineInfo = { projects: Summary[]; github: { used: number; limit: number; denied: number } };
-
-function useMachineInfo() {
-  const [info, setInfo] = useState<MachineInfo | null>(null);
-  useEffect(() => {
-    let stop = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const tick = async () => {
-      if (!document.hidden) {
-        try { const r = await fetch("/api/machine", { cache: "no-store" }); if (!stop && r.ok) setInfo(await r.json()); } catch { /* retry */ }
-      }
-      if (!stop) timer = setTimeout(tick, 10000);
-    };
-    tick();
-    return () => { stop = true; clearTimeout(timer); };
-  }, []);
-  return info;
-}
+import { useMachineAgents, useMachineInfo } from "@/lib/live/useMachine";
 
 /** Reachability of every SSH device (the server samples a remote only while someone polls it). */
 function useRemotes(ids: string[]) {
   const key = ids.join(",");
-  const [state, setState] = useState<Record<string, RemoteLoad | null>>({});
+  const [state, setState] = useState<Record<string, RemoteBrief | null>>({});
   useEffect(() => {
     let stop = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -41,7 +22,7 @@ function useRemotes(ids: string[]) {
     const tick = async () => {
       if (!document.hidden) {
         const rs = await Promise.all(list.map(async (id) => {
-          try { const r = await fetch(`/api/load?machine=${encodeURIComponent(id)}`, { cache: "no-store" }); return [id, r.ok ? ((await r.json()) as RemoteLoad) : null] as const; } catch { return [id, null] as const; }
+          try { const r = await fetch(`/api/load?machine=${encodeURIComponent(id)}&brief=1`, { cache: "no-store" }); return [id, r.ok ? ((await r.json()) as RemoteBrief) : null] as const; } catch { return [id, null] as const; }
         }));
         if (!stop) setState(Object.fromEntries(rs));
       }
@@ -71,7 +52,7 @@ export function MachineOverview() {
   const t = useT();
   const { data: load } = useLoad();
   const { ci, updatedAt } = useInbox();
-  const { data: agents } = useAllAgents();
+  const { data: agents } = useMachineAgents(); // only states and projects: the list every page has
   const info = useMachineInfo();
   const remotes = useRemotes(load?.machines?.map((m) => m.id) ?? []);
   const cur = load?.current;
@@ -148,14 +129,14 @@ export function MachineOverview() {
 /* ------------------------------------------------------------------ /devices */
 function DeviceCard({ id, label, kind }: { id: string; label: string; kind: "local" | "ssh" }) {
   const t = useT();
-  const { data: local } = useLoad();
-  const [remote, setRemote] = useState<RemoteLoad | null>(null);
+  const { data: local } = useLoad(kind === "local");
+  const [remote, setRemote] = useState<RemoteBrief | null>(null);
   useEffect(() => {
     if (kind === "local") return;
     let stop = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = async () => {
-      if (!document.hidden) { try { const r = await fetch(`/api/load?machine=${encodeURIComponent(id)}`, { cache: "no-store" }); if (!stop && r.ok) setRemote(await r.json()); } catch { /* offline */ } }
+      if (!document.hidden) { try { const r = await fetch(`/api/load?machine=${encodeURIComponent(id)}&brief=1`, { cache: "no-store" }); if (!stop && r.ok) setRemote(await r.json()); } catch { /* offline */ } }
       if (!stop) timer = setTimeout(tick, 8000);
     };
     tick();
@@ -164,7 +145,7 @@ function DeviceCard({ id, label, kind }: { id: string; label: string; kind: "loc
   const cur = kind === "local" ? local?.current : remote?.current;
   const th = kind === "local" ? local?.thresholds : remote?.thresholds;
   const up = kind === "local" ? !!local?.ready : !!remote?.reachable;
-  const containers = kind === "local" ? local?.docker?.containers.length : remote?.containers?.length;
+  const containers = kind === "local" ? local?.docker?.containers.length : remote?.containerCount;
   return (
     <Link href={`/devices/${encodeURIComponent(id)}`} className="panel-smoke block rounded-xl border border-line/70 bg-card p-3 shadow-theme-xs transition hover:border-gray-400 dark:hover:border-gray-600">
       <div className="mb-3 flex items-center gap-2">

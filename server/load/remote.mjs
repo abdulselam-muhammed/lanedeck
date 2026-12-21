@@ -166,7 +166,10 @@ export function createRemote() {
       const list = listMachines();
       const m = list.find((x) => x.id === id);
       res.writeHead(m ? 200 : 404, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
-      res.end(JSON.stringify(m ? answer(m, list.map(({ id: i, label }) => ({ id: i, label }))) : { error: "unknown machine" }));
+      let body = m ? answer(m, list.map(({ id: i, label }) => ({ id: i, label }))) : { error: "unknown machine" };
+      // ?brief=1: what a device card reads (reachable, the three numbers, how many containers), not the history, processes and containers
+      if (m && url.searchParams.get("brief") === "1") body = { ready: body.ready, reachable: body.reachable, lastSeen: body.lastSeen, thresholds: body.thresholds, current: body.current ?? null, containerCount: body.containers?.length ?? null };
+      res.end(JSON.stringify(body));
       return true;
     },
   };

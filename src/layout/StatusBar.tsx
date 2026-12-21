@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useBranch, useProject, useT } from "@/context/ConfigContext";
 import { useInbox } from "@/components/inbox/InboxContext";
 import { useLoad } from "@/components/load/LoadContext";
-import { useAllAgents } from "@/components/pages/AgentsPage";
+import { useRunningCount } from "@/lib/live/useMachine";
 import { Icon } from "@/components/inbox/IconSprite";
 
 const item = "flex h-full shrink-0 items-center gap-1.5 px-2.5 hover:bg-gray-100 dark:hover:bg-white/5";
@@ -14,7 +14,7 @@ const item = "flex h-full shrink-0 items-center gap-1.5 px-2.5 hover:bg-gray-100
 export default function StatusBar() {
   const { connected, updatedAt, ci } = useInbox();
   const { data: load } = useLoad();
-  const { data: agentsAll } = useAllAgents(15000);
+  const running = useRunningCount(); // a count from the pushed list, not a list fetch
   const { id, base, projects } = useProject();
   const branch = useBranch();
   const t = useT();
@@ -23,7 +23,6 @@ export default function StatusBar() {
   const cur = load?.current;
   const th = load?.thresholds;
   const hot = (v: number | undefined, limit: number | undefined) => (v != null && limit != null && v >= limit ? "text-error-600 dark:text-error-400" : "");
-  const running = agentsAll ? agentsAll.agents.filter((a) => a.state === "run").length : null;
 
   return (
     <footer

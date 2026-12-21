@@ -3,7 +3,8 @@
 // `git merge-tree` (refs live under refs/viewer/* in the hub clone, nothing else is touched), and ONE WebSocket
 // (/api/prs/ws) pushes the board and every change to the browser.
 //   WS  /api/prs/ws        hello {board, events}, then board / event messages (server -> browser only; {"t":"ping"} is answered)
-//   GET /api/prs/board     the board as of now (first paint, or when the socket is down)
+//   GET /api/prs/board     the board as of now (first paint, or when the socket is down); ETag. ?summary=1: each PR's number, url, branch,
+//                          waiting side and CI counts only (the overview cards, the Git page's PR badges)
 //   GET /api/prs/conflict?n=N  the conflicting hunks of PR N against its base (code files only), from git merge-tree
 //   GET /api/prs/refresh   asks for a GitHub read now (at most one every 20 s)
 // Holds (PRs the owner froze) are read from data/prs/holds.json, seeded from the project's `holds` config.
@@ -14,10 +15,41 @@ import { EventEmitter } from 'node:events';
 import { WebSocketServer } from 'ws';
 import { fetchSkippingMissing } from './fetchrefs.mjs';
 
-import config from '../config.mjs';
+import config, { projectSig } from '../config.mjs';
 import { spend, usedUpText } from '../budget.mjs';
 import { ts } from '../i18n/server.mjs';
 import { isBot, replyState } from '../mine/logic.mjs';
+import { sendJsonTagged } from '../etag.mjs';
+
+// ---------- what the pages get (issue #97) ----------
+// The board in memory keeps everything ("Your work" reads `talk` and `draft` in-process); the wire leaves out what no page reads:
+// the board's own clocks and rate-limit details, a merged PR's merger and sha, a PR's draft flag / ask / talk / stale mark, the CI
+// rollup, skip count, failed URLs and finish time, each check's start / end, the batch's branch bookkeeping, an event's author.
+const wireCi = (c) => {
+  if (!c) return c;
+  const { rollup, skip, failedUrls, finished, checks, ...rest } = c;
+  void rollup; void skip; void failedUrls; void finished;
+  return { ...rest, checks: (checks || []).map(({ a, z, ...k }) => (void a, void z, k)) };
+};
+const wirePr = (p) => {
+  const { draft, ask, talk, stale, ci, batch, ...rest } = p;
+  void draft; void ask; void talk; void stale;
+  return { ...rest, ci: wireCi(ci), ...(batch !== undefined ? { batch: batch ? { n: batch.n, name: batch.name, track: batch.track } : batch } : {}) };
+};
+/** The board as the PR page gets it (HTTP and WebSocket). */
+export function wireBoard(b) {
+  if (!b) return b;
+  const { at, mergedReadAt, rl, merged, prs, ...rest } = b;
+  void at; void mergedReadAt;
+  return { ...rest, ...(rl !== undefined ? { rl: rl ? { remaining: rl.remaining } : rl } : {}), merged: (merged || []).map(({ by, sha, ...m }) => (void by, void sha, m)), prs: (prs || []).map(wirePr) };
+}
+/** A board event as the PR page gets it. */
+export const wireEvent = ({ author, ...e }) => (void author, e);
+/** GET /api/prs/board?summary=1: what the overview cards and the Git page's PR badges read (each PR's waiting side, branch and CI counts). */
+export function boardSummary(b) {
+  if (!b || b.loading) return { loading: true, prs: [] };
+  return { loading: false, error: b.error ?? null, prs: (b.prs || []).map((p) => ({ number: p.number, url: p.url, headRef: p.headRef, who: p.who, ci: { pass: p.ci?.pass ?? 0, fail: p.ci?.fail ?? 0, run: p.ci?.run ?? 0, queue: p.ci?.queue ?? 0 } })) };
+}
 
 /** The PrBoard class bound to one project's config (repo, clone, reviewers, markers, holds). */
 export function makeBoard(P) {
@@ -223,11 +255,21 @@ export function makeBoard(P) {
       if (!REPO) { this.error = 'no repo configured for this project'; return; }
       // Fast while someone looks at the board (a page is connected or asked within the last 3 minutes), slow otherwise.
       const idle = () => !(this.wanted ? this.wanted() : true);
-      const tick = async () => { await this.readOpen(); setTimeout(tick, idle() ? OPEN_IDLE_MS : OPEN_MS).unref?.(); };
-      const mtick = async () => { await this.readMerged(); setTimeout(mtick, idle() ? MERGED_IDLE_MS : MERGED_MS).unref?.(); };
-      setTimeout(tick, 500);
-      setTimeout(mtick, 3000);
-      setInterval(() => { this.refreshLocal().then((ch) => { if (ch) this.rebuild(); }).catch(() => {}); }, 30e3).unref?.();
+      this.timers = new Set();
+      const later = (fn, ms, every = false) => { const t = every ? setInterval(fn, ms) : setTimeout(() => { this.timers.delete(t); fn(); }, ms); t.unref?.(); this.timers.add(t); return t; };
+      const tick = async () => { await this.readOpen(); if (!this.stopped) later(tick, idle() ? OPEN_IDLE_MS : OPEN_MS); };
+      const mtick = async () => { await this.readMerged(); if (!this.stopped) later(mtick, idle() ? MERGED_IDLE_MS : MERGED_MS); };
+      later(tick, 500);
+      later(mtick, 3000);
+      later(() => { this.refreshLocal().then((ch) => { if (ch && !this.stopped) this.rebuild(); }).catch(() => {}); }, 30e3, true);
+    }
+
+    /** Stop every poller of this board (the project's settings changed and a new board replaces it): no timer is left running, a read in flight is dropped. */
+    stop() {
+      this.stopped = true;
+      for (const t of this.timers ?? []) { clearTimeout(t); clearInterval(t); }
+      this.timers?.clear();
+      this.removeAllListeners();
     }
 
     /** The conflicting hunks of one PR against its base, read from `git merge-tree` (code files only; board files are
@@ -513,34 +555,51 @@ export function makeBoard(P) {
  * pollers started) the first time something asks for it; the first project is started at once. The first project keeps
  * data/prs/*, the others use data/p/<id>/prs/*. `pid` is the project id from /api/p/<id>/..., or the first project's for the old routes.
  */
-export function createPrs({ root, firstId, projectOf }) {
+export function createPrs({ root, firstId, projectOf, onBoard = () => {} }) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 256 });
   const all = new Set(); // every socket, for the ping sweep
   const live = new Map(); // project id -> { board, clients: Map<ws, {alive}>, boardT, lastSent }
   const send = (ws, s) => { if (ws.readyState !== 1) return; if (ws.bufferedAmount > 4e6) return ws.terminate(); ws.send(s); };
-  const get = (pid) => {
-    let e = live.get(pid);
-    if (e) return e;
-    const P = projectOf(pid);
-    if (!P) return null;
+  const create = (pid, P, clients = new Map(), seenAt = 0) => {
     const Board = makeBoard(P);
     const board = new Board({ dataRoot: pid === firstId ? path.join(root, 'data') : path.join(root, 'data', 'p', pid) });
-    e = { board, clients: new Map(), boardT: null, lastSent: '', seenAt: 0 };
+    const e = { board, clients, boardT: null, lastSent: '', seenAt, sig: projectSig(P) };
     board.wanted = () => e.clients.size > 0 || Date.now() - e.seenAt < 180e3;
     live.set(pid, e);
     board.on('board', () => {
       if (e.boardT || !e.clients.size) return;
       e.boardT = setTimeout(() => {
         e.boardT = null;
-        const s = JSON.stringify({ t: 'board', board: board.board });
+        const s = JSON.stringify({ t: 'board', board: wireBoard(board.board) });
         if (s === e.lastSent) return;
         e.lastSent = s;
         for (const ws of e.clients.keys()) send(ws, s);
       }, 400);
     });
-    board.on('event', (ev) => { const s = JSON.stringify({ t: 'event', event: ev }); for (const ws of e.clients.keys()) send(ws, s); });
+    board.on('board', (b) => { try { onBoard(pid, b); } catch (e) { console.error('board hook', e.message); } });
+    board.on('event', (ev) => { const s = JSON.stringify({ t: 'event', event: wireEvent(ev) }); for (const ws of e.clients.keys()) send(ws, s); });
     board.start();
     return e;
+  };
+  const get = (pid) => {
+    const e = live.get(pid);
+    if (e) return e;
+    const P = projectOf(pid);
+    return P ? create(pid, P) : null;
+  };
+  /** After a config reload (or git saying something new): stop the boards of removed projects, and replace the board of a project whose
+   *  settings changed (repo, default branch, clone ...) by a new one that reads the new values. Open pages stay connected and get the new board. */
+  const reconcile = () => {
+    for (const [pid, e] of [...live]) {
+      const P = projectOf(pid);
+      if (P && projectSig(P) === e.sig) continue;
+      e.board.stop();
+      clearTimeout(e.boardT);
+      if (!P) { for (const ws of e.clients.keys()) try { ws.close(1001, 'project removed'); } catch { /* gone */ } live.delete(pid); continue; }
+      const n = create(pid, P, e.clients, e.seenAt);
+      const hello = JSON.stringify({ t: 'hello', board: wireBoard(n.board.board), events: n.board.events.slice(-120).map(wireEvent) });
+      for (const ws of n.clients.keys()) send(ws, hello);
+    }
   };
   get(firstId);
   setInterval(() => {
@@ -556,9 +615,12 @@ export function createPrs({ root, firstId, projectOf }) {
   return {
     /** The boards that are running (for the machine overview, which only reads them). */
     boards: () => [...live].map(([id, e]) => ({ id, board: e.board.board })),
+    reconcile,
     ensure: (pid) => !!get(pid),
     /** One project's board as of now (started on first use), or null for an unknown project. */
     boardOf: (pid) => get(pid)?.board.board ?? null,
+    /** Someone outside the page asked about the board (the Telegram bot, the lanedeck MCP tools): keep it polled like an open page would. */
+    touch(pid) { const e = get(pid); if (!e) return; const was = e.seenAt; e.seenAt = Date.now(); if (Date.now() - was > 180e3) e.board.wake(); },
     async handle(req, res, url, pid = firstId) {
       if (!url.pathname.startsWith('/api/prs/')) return false;
       { const e = live.get(pid); if (e) { const was = e.seenAt; e.seenAt = Date.now(); if (Date.now() - was > 180e3) e.board.wake(); } }
@@ -567,7 +629,11 @@ export function createPrs({ root, firstId, projectOf }) {
       const e = get(pid);
       if (!e) return reply(res, 404, { error: 'unknown project' }), true;
       const board = e.board;
-      if (url.pathname === '/api/prs/board') return reply(res, 200, board.board || { at: Date.now(), prs: [], merged: [], perDay: [], loading: true }), true;
+      if (url.pathname === '/api/prs/board') {
+        const b = board.board || { prs: [], merged: [], perDay: [], loading: true };
+        sendJsonTagged(req, res, url.searchParams.get('summary') === '1' ? boardSummary(b) : wireBoard(b), 200, { 'Referrer-Policy': 'no-referrer' });
+        return true;
+      }
       if (url.pathname === '/api/prs/conflict') {
         const n = Number(url.searchParams.get('n'));
         if (!Number.isInteger(n) || n <= 0 || n > 1e6) return reply(res, 400, { error: 'bad n' }), true;
@@ -596,7 +662,7 @@ export function createPrs({ root, firstId, projectOf }) {
         const gone = () => { e.clients.delete(ws); all.delete(ws); };
         ws.on('close', gone);
         ws.on('error', () => { gone(); try { ws.terminate(); } catch { /* gone */ } });
-        send(ws, JSON.stringify({ t: 'hello', board: e.board.board, events: e.board.events.slice(-120) }));
+        send(ws, JSON.stringify({ t: 'hello', board: wireBoard(e.board.board), events: e.board.events.slice(-120).map(wireEvent) }));
       });
     },
   };

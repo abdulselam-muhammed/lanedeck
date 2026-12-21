@@ -107,6 +107,20 @@ export function linkPage(link, rel) {
  * @param {Function} [o.wanted]   () -> boolean: is a page looking? false = sleep until wake()
  * @param {boolean} [o.autostart] start polling (false in tests)
  */
+/**
+ * A notify answer as the pages get it (issue #97). Left out: per row `resolved` / `ghUnread` (this module's own bookkeeping) and
+ * `projects` (only the `notify` toast rows need it, and they keep it); the state's text and check times; the poll settings no
+ * page shows; the total and per-section counts.
+ */
+export function wireAnswer(a) {
+  const row = ({ resolved, ghUnread, projects, ...r }) => (void resolved, void ghUnread, void projects, r);
+  const { text, checkedAt, nextAt, ...state } = a.state;
+  void text; void checkedAt; void nextAt;
+  const { pollSeconds, hideSelf, ...settings } = a.settings;
+  void pollSeconds; void hideSelf;
+  return { ...a, state, settings, items: a.items.map(row), archived: a.archived.map(row), counts: { unread: a.counts.unread, archived: a.counts.archived } };
+}
+
 export function createNotify({ root, run = defaultRun, now = Date.now, config = getConfig, spend = budgetSpend, refund = budgetRefund, onFresh = () => {}, onChange = () => {}, wanted = () => true, autostart = true } = {}) {
   const dir = path.join(root, "data", "notify");
   const file = path.join(dir, "read.json");
@@ -346,6 +360,8 @@ export function createNotify({ root, run = defaultRun, now = Date.now, config = 
   // The first poll waits for the first page (it starts asleep when nobody is looking).
   if (autostart) { timer = setTimeout(() => (looking() ? tick() : sleep()), 4000); timer.unref?.(); }
 
+  /** The answer for one scope as the pages get it (GET, the POST replies, the notify.data push): see wireAnswer. */
+  const publicAnswer = (scope) => wireAnswer(answer(scope));
   /** The answer for one scope ("all" or a project id). */
   function answer(scope) {
     const s = settings();
@@ -412,6 +428,7 @@ export function createNotify({ root, run = defaultRun, now = Date.now, config = 
 
   return {
     answer,
+    publicAnswer,
     tick,
     wake,
     /** True while the poller sleeps (nobody looking). */
@@ -430,7 +447,7 @@ export function createNotify({ root, run = defaultRun, now = Date.now, config = 
       wake();
       if (p === "/api/notify") {
         if (req.method !== "GET") return reply(res, 405, { error: "method not allowed" }), true;
-        return reply(res, 200, answer(scope)), true;
+        return reply(res, 200, publicAnswer(scope)), true;
       }
       if (req.method !== "POST") return reply(res, 405, { error: "method not allowed" }), true;
       // Local writes only (the read state, the archive). The guard already refused foreign origins and cross-site requests; a JSON body is
@@ -442,20 +459,20 @@ export function createNotify({ root, run = defaultRun, now = Date.now, config = 
         // A forced poll still obeys GitHub's X-Poll-Interval: inside it the cached answer is the freshest there is.
         const gap = Math.max(FORCE_MS, pollSeconds * 1000);
         if (now() - forcedAt >= FORCE_MS && now() - lastPollAt >= gap) { forcedAt = now(); clearTimeout(timer); await tick(); }
-        return reply(res, 200, answer(scope)), true;
+        return reply(res, 200, publicAnswer(scope)), true;
       }
       const ids = Array.isArray(body.ids) ? body.ids.filter((x) => /^\d{1,30}$/.test(String(x))).slice(0, 500) : null;
       if (p === "/api/notify/archive") {
         if (!ids && body.read !== true) return reply(res, 400, { error: "ids or read required" }), true;
-        return reply(res, 200, { ok: true, changed: archiveScope(scope, body.read === true ? null : ids), ...answer(scope) }), true;
+        return reply(res, 200, { ok: true, changed: archiveScope(scope, body.read === true ? null : ids), ...publicAnswer(scope) }), true;
       }
       if (p === "/api/notify/restore") {
         if (!ids && body.all !== true) return reply(res, 400, { error: "ids or all required" }), true;
-        return reply(res, 200, { ok: true, changed: restoreScope(scope, body.all === true ? null : ids), ...answer(scope) }), true;
+        return reply(res, 200, { ok: true, changed: restoreScope(scope, body.all === true ? null : ids), ...publicAnswer(scope) }), true;
       }
       if (!ids && body.all !== true) return reply(res, 400, { error: "ids or all required" }), true;
       const n = body.unread === true && ids ? unreadScope(scope, ids) : markScope(scope, body.all === true ? null : ids);
-      return reply(res, 200, { ok: true, changed: n, ...answer(scope) }), true;
+      return reply(res, 200, { ok: true, changed: n, ...publicAnswer(scope) }), true;
     },
   };
 }

@@ -4,7 +4,7 @@ import { t } from "../../server/i18n/index.mjs";
 export type Reviewer = { login: string; name?: string; role?: string };
 export type ReviewMarkers = { fail: string[]; ask: string[]; pass: string[] };
 export type ProjectCfg = {
-  id: string; name: string; repoPath: string | null; repo: string | null; defaultBranch: string; gateCheck: string | null;
+  id: string; name: string; repoPath: string | null; repo: string | null; defaultBranch: string | null; gateCheck: string | null;
   inboxDir: string | null; claudeProjectDir: string | null; me: string | null; reviewers: Reviewer[]; reviewMarkers: ReviewMarkers;
   boardFiles: string[]; holds: Record<string, string>; profile: string | null; languages?: ("en" | "ar")[] | null; autoArchiveDays?: number | null; autoUpdateRules?: boolean;
 };
@@ -12,7 +12,7 @@ export type MachineCfg = { id: string; label?: string; sshAlias?: string; ssh?: 
 export type Thresholds = { ram: number; cpu: number; disk: number; pagedPoolGB?: number };
 export type Settings = {
   server: { port: number; host: string; allowedHosts: string[]; accessToken?: string | null; allowUnauthenticatedRemote?: boolean };
-  tools: { gh: string | null; git: string | null };
+  tools: { gh: string | null; git: string | null; claude?: string | null };
   machine: {
     wslDistro: string | null; ciContainer: string | null; runnerImage: string | null; runnerName: string | null; teamName: string | null; localLabel: string;
     thresholds: Thresholds; remoteThresholds: Thresholds; machines: MachineCfg[];
@@ -24,7 +24,9 @@ export type Settings = {
   ui: { lang: "ar" | "en"; dir: "rtl" | "ltr"; title: string; brand: string | null; runnerPrefix: string | null };
   [k: string]: unknown;
 };
-export type SettingsReply = { settings: Settings; csrf: string; path: string; hasFile: boolean; backups: string[]; invalid: string | null; accessToken: string | null };
+export type SettingsReply = { settings: Settings; csrf: string; path: string; hasFile: boolean; backups: string[]; invalid: string | null; accessToken: string | null; detected?: Record<string, GitFacts> };
+/** What a project folder's own git says (server/projectgit.mjs): the repo and the remote's default branch, and where the branch came from. */
+export type GitFacts = { repo: string | null; defaultBranch: string | null; from: string | null };
 export type LocalDevice = {
   id: "local"; label: string; os: string; hostname: string; cpu: { model: string | null; threads: number }; ramGB: number;
   wslDistros: string[]; wslDistro: string | null; docker: { available: boolean; via: string | null; containers: number };
@@ -54,6 +56,8 @@ async function call<T>(method: string, url: string, csrf?: string, body?: unknow
 }
 export const api = {
   load: () => call<SettingsReply>("GET", "/api/settings"),
+  /** Only the CSRF token, for a write outside the settings page (hide an agent, show its terminal, set up a project): no config, no access token. */
+  csrf: () => call<{ csrf: string }>("GET", "/api/settings/csrf"),
   save: (csrf: string, settings: unknown) => call<{ ok: true; backup: string | null; restartRequired: boolean; backups: string[] }>("PUT", "/api/settings", csrf, settings),
   rotateToken: (csrf: string) => call<{ ok: true; accessToken: string; backup: string | null; backups: string[] }>("PUT", "/api/settings/token", csrf, {}),
   devices: (refresh = false) => call<Devices>("GET", `/api/devices${refresh ? "?refresh=1" : ""}`),

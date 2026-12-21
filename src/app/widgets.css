@@ -295,3 +295,10 @@
   .md-doc hr { border: 0; border-top: 1px solid var(--border); margin: 24px 0; }
 .md-doc h1 { font-size: 20px; }
 .md-doc > :first-child { margin-top: 0; }
+/* the files map's reader (src/components/files/DocReader.tsx): a long doc reads in one scroll, code blocks are not boxed in */
+.fmap-doc { font-size: 14.5px; line-height: 1.75; }
+.fmap-doc h1 { font-size: 22px; }
+.fmap-doc pre { max-height: none; }
+.fmap-doc ul { list-style: disc; }
+.fmap-doc ol { list-style: decimal; }
+.fmap-doc a { color: #8fc2ff; }

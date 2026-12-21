@@ -15,7 +15,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { RealRunners } from "./real.mjs";
-import { orgPage, orgLog, minePage, queueJobsPage, jobSteps } from "./org.mjs";
+import { orgPage, orgLog, minePage, queueJobsPage, jobSteps, shortRepo, slim } from "./org.mjs";
 import { createLive } from "./live.mjs";
 
 const MAX_STREAMS = 20;
@@ -96,5 +96,13 @@ export function createCi({ root }) {
   // For the SSE channel (server/index.mjs): the runners summary + the reader's change events.
   handle.summary = live.summary;
   handle.onChange = (fn) => real.on("event", fn);
+  /** The latest jobs of ONE repository ("owner/name") the reader has seen, newest first (the lanedeck MCP tool `ci`, #95). */
+  handle.jobsOf = (repo, limit = 20) => {
+    const full = String(repo || "").toLowerCase();
+    if (!/^[\w.-]+\/[\w.-]+$/.test(full)) return [];
+    const mine = (j) => { const r = String(j.repo || "").toLowerCase(); return r.includes("/") ? r === full : r && r === shortRepo(full); };
+    const at = (j) => Date.parse(j.createdAt || j.startedAt || "") || 0;
+    return real.store.org().filter(mine).sort((a, b) => at(b) - at(a)).slice(0, Math.max(1, Math.min(50, limit))).map(slim);
+  };
   return handle;
 }

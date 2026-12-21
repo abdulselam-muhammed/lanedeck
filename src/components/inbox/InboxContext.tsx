@@ -26,11 +26,12 @@ import {
   Tree,
 } from "@/lib/inbox/model";
 import { openLive } from "@/lib/inbox/live";
+import * as machineLive from "@/lib/live/machine";
 import { notifyData, notifyEvent, notifyState } from "@/lib/notify/useNotify";
 import { useConfig, useMark, useProject, useT } from "@/context/ConfigContext";
 
-/** The runners summary of the `ci.runners` event (server/ci/org.mjs aggregates, the fields the Overview shows). */
-export type CiSum = { busy: number; total: number; queued: number; oursBusy: number; oursTotal: number; oldest: string | null; ok: boolean };
+/** The runners summary: the `ci.runners` event carries busy/total/queued (server/index.mjs); GET /api/ci/summary (the PR page) has the rest. */
+export type CiSum = { busy: number; total: number; queued: number; oursBusy?: number; oursTotal?: number; oldest?: string | null; ok: boolean };
 
 export type BranchCommit = { sha: string; subject: string; author: string; at: string; pr: string | null };
 export type BranchData = {
@@ -43,12 +44,12 @@ export type BranchData = {
   before: BranchCommit[];
   days?: { since: string; ours: string[]; github: string[] | null };
   error: string | null;
-  errorKind?: "budget" | "unreachable" | null;
+  errorKind?: "budget" | "unreachable" | "no-remote-branch" | "no-repo" | null;
   /** The project has no local clone (repoPath): only GitHub's tip is shown. */
   noLocalRepo?: boolean;
 };
 export type ToastKind = "" | "done" | "question";
-export type ToastItem = { id: number; title: string; body: string; kind: ToastKind; key?: string };
+export type ToastItem = { id: number; title: string; body: string; kind: ToastKind; key?: string; act?: () => void };
 
 type Ctx = {
   files: InboxFile[];
@@ -83,7 +84,7 @@ type Ctx = {
   markAllRead: () => void;
   loadBranch: (pull: boolean) => void;
   toggleSound: () => void;
-  toast: (title: string, body: string, kind?: ToastKind, key?: string) => void;
+  toast: (title: string, body: string, kind?: ToastKind, key?: string, act?: () => void) => void;
   /** toast + sound + desktop notification; a click on it opens `key` (an inbox file, or __questions / __branch / __mine). */
   notify: (title: string, body: string, key: string, kind: ToastKind) => void;
   dismissToast: (id: number) => void;
@@ -209,9 +210,9 @@ function InboxProvider({ children, projectId }: { children: React.ReactNode; pro
 
   const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
   const toast = useCallback(
-    (title: string, body: string, kind: ToastKind = "", key?: string) => {
+    (title: string, body: string, kind: ToastKind = "", key?: string, act?: () => void) => {
       const id = ++toastId.current;
-      setToasts((t) => [{ id, title, body, kind, key }, ...t].slice(0, 8));
+      setToasts((t) => [{ id, title, body, kind, key, act }, ...t].slice(0, 8));
       setTimeout(() => dismissToast(id), 9000);
     },
     [dismissToast],
@@ -344,7 +345,8 @@ function InboxProvider({ children, projectId }: { children: React.ReactNode; pro
     if (!ready) return;
     const sortedRaw = () => [...rawRef.current.values()].sort((a, b) => a.name.localeCompare(b.name));
     return openLive({
-      onStatus: setConnected,
+      onStatus: (up) => { setConnected(up); machineLive.setConnected(up); },
+      ...machineLive.liveHandlers, // the machine-wide topics ride this same stream (src/lib/live/machine.ts)
       snapshot: (d) => {
         const snap = d as Snapshot;
         rawRef.current = new Map((snap.files || []).map((f) => [f.name, f]));
@@ -361,8 +363,9 @@ function InboxProvider({ children, projectId }: { children: React.ReactNode; pro
         applyState(sortedRaw(), [...agentsRef.current.values()], errorRef.current);
       },
       agents: (d) => {
+        // a known agent comes as only its changed fields (server/inbox.mjs changedFields), a new one whole
         const e = d as { changed: Agent[]; removed: string[] };
-        for (const a of e.changed) agentsRef.current.set(a.id, a);
+        for (const a of e.changed) { const was = agentsRef.current.get(a.id); agentsRef.current.set(a.id, was ? { ...was, ...a } : a); }
         for (const i of e.removed) agentsRef.current.delete(i);
         applyState(sortedRaw(), [...agentsRef.current.values()], errorRef.current);
       },
@@ -373,7 +376,7 @@ function InboxProvider({ children, projectId }: { children: React.ReactNode; pro
       notify: notifyEvent, // new unread GitHub notifications: the toasts (lib/notify/useNotify.ts)
       "notify.data": notifyData, // the Inbox's GitHub rows, pushed by the server's one poller (no tab polls)
       "notify.state": notifyState, // a poll ran, rows unchanged: only "checked ... ago"
-    }, `/api/p/${projectId}/events`);
+    }, () => machineLive.liveUrl(`/api/p/${projectId}/events`));
   }, [ready, applyState, router, projectId]);
 
   // The interface or content language changed: parse the same files again in it (no new read).

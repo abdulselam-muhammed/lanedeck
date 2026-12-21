@@ -71,7 +71,7 @@ export default function SkillsPage() {
   const [err, setErr] = useState(false);
   useEffect(() => {
     let stop = false;
-    fetch("/api/skills", { cache: "no-store" })
+    fetch("/api/skills", { cache: "no-cache" }) // revalidated with its ETag
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((d: { skills: Skill[] }) => { if (!stop) setSkills(d.skills); })
       .catch(() => { if (!stop) setErr(true); });

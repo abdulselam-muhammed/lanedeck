@@ -263,7 +263,12 @@ export function createArchiveApi({ inbox }) {
       if (!i) return reply(res, 404, { error: "unknown project" }), true;
       try {
         const ctx = i.archiveCtx();
-        if (req.method === "GET" && p === "/api/archive") return reply(res, 200, { items: listArchive(ctx), now: Date.now() }), true;
+        if (req.method === "GET" && p === "/api/archive") {
+          const items = listArchive(ctx);
+          // ?count=1: the Inbox tab's counter (it fetched up to 5000 rows to count them); the list leaves out what the panel never shows
+          if (url.searchParams.get("count") === "1") return reply(res, 200, { count: items.filter((x) => !x.missing).length }), true;
+          return reply(res, 200, { items: items.map(({ kind, mtime, size, ...x }) => (void kind, void mtime, void size, x)) }), true;
+        }
         if (req.method !== "POST") return reply(res, 405, { error: "method not allowed" }), true;
         if (!/^application\/json/i.test(String(req.headers["content-type"] || ""))) return reply(res, 415, { error: "send JSON" }), true;
         const body = await readBody(req);

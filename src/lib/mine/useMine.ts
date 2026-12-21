@@ -62,7 +62,7 @@ async function load(pid: string, force = false) {
   if (e.busy && !force) return;
   e.busy = true;
   try {
-    const r = await fetch(`/api/p/${pid}/mine${force ? "?refresh=1" : ""}`, { cache: "no-store" });
+    const r = await fetch(`/api/p/${pid}/mine${force ? "?refresh=1" : ""}`, { cache: "no-cache" }); // revalidated with its ETag
     if (!r.ok) throw new Error(String(r.status));
     e.snap = { data: (await r.json()) as Mine, failed: false };
   } catch {

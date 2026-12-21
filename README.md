@@ -11,7 +11,7 @@ A local control room for working with AI coding agents: CI runners, machine load
 - **Overview**: load, devices, runners, active agents and open questions across all projects at a glance.
 - **Machine load**: CPU, RAM and disk with alert thresholds, the main cause of a high load and a rough "when it ends" estimate. Windows adds kernel pools and per-process groups.
 - **CI runners**: your org's self-hosted GitHub Actions runners (docker, local or over SSH), their jobs and the queue. Read-only: nothing is stopped or changed.
-- **Agents**: every Claude Code agent and subagent that is running or just finished, with its state and progress.
+- **Agents**: a board of every Claude Code agent and subagent (needs you, working, waiting for a prompt, done), with a live log of each one and optional desktop notifications.
 - **Devices**: this machine as detected, plus SSH machines you add, with a connection test.
 - **Skills**: how to install the Claude Code plugin and what each skill does.
 - **Settings**: language, direction, projects, monitoring thresholds, the remote access token.
@@ -24,6 +24,11 @@ A local control room for working with AI coding agents: CI runners, machine load
 - **Your work**: your open issues (with a marker when someone replied after you), your PRs grouped by what they wait for, and the reviews and mentions asked of you; the sidebar badge counts what needs you.
 - **Merge board**: every open PR, live: where it stands, who it waits for, what failed, what merged, and conflicts down to the hunk.
 - **Work map**: what is done, in progress, waiting and next, drawn from `.lanedeck/map.md`.
+- **Files map**: the project's folders and files as a star map (2D, or 3D on a wide screen), with the links between your docs; click a doc to read it.
+- **Git graph**: one source-control panel: branches, commits with their authors, changes, stage and commit, pull, push, stash. Every command that changes the repo is shown before it runs (stage and unstage run at once); nothing destructive exists (no force push, reset, rebase or discard).
+- **LD Code**: a code editor for the project folder. Read-only until you allow editing, and a save shows the diff first. Works only on this machine.
+- **Issues** and **Projects**: the repo's issues, and its GitHub Projects boards (move cards, add items, create a board).
+- **Telegram**: an optional bot per project that answers questions about it (see [Telegram](#telegram-one-bot-per-project)).
 - **Branch and status**: whether your local clone is behind the default branch on GitHub.
 - **Project glossary**: the terms of the project, next to a built-in general glossary (English or Arabic).
 
@@ -49,6 +54,21 @@ A GitHub row says what actually happened on the thread ("bob merged #12", "carol
 - **Settings.** Settings, then Notifications: switch GitHub notifications on or off, choose the sections, hide or show your own actions (`hideSelf`), set the poll interval (30-3600 s) and the browser notifications. The same keys live under `notifications` in the config file.
 
 ![lanedeck Inbox](https://raw.githubusercontent.com/abdulselam-muhammed/lanedeck/main/docs/screenshots/inbox.png)
+
+## What's new in 0.2.5
+
+There was no 0.2.4 on npm; this release holds everything since 0.2.3.
+
+- **New layout.** The sidebar is grouped into AI agents, GitHub, Communication and Machine, with thin scrollbars everywhere. The project you pick stays current on every page, and switching keeps you in the same section.
+- **Git graph.** Commits, branches, tags and uncommitted work on coloured lanes with the authors' pictures; commit details and diffs; stage, unstage and commit; fetch, fast-forward pull, push, stash, pop, new branch or tag, checkout, and delete of a merged branch. You see the exact commands and confirm before they run (stage and unstage run at once). There is no force push, reset, rebase or discard.
+- **LD Code.** A code editor with an explorer, tabs, search and git markers. Files open read-only; saving shows the diff, asks again, and is refused if the file changed on disk meanwhile. It answers only on this machine.
+- **Files map.** The project as a star map of folders and files, in 2D or 3D, with the links between Markdown files and a reader.
+- **Issues and Projects.** Browse, filter and open issues; see GitHub Projects boards, move cards, add items and create a board. Boards need the `project` scope: `gh auth refresh -s project,read:project`.
+- **Agents board.** Cards by state, a live terminal-like log of any agent, and optional desktop notifications when one finishes or needs you.
+- **Telegram, one bot per project** (optional). Answer waiting questions with buttons, use `/questions`, `/agents`, `/status` and `/prs`, or chat with an assistant that sees only that project's lanedeck data and can pass a message to a session. Off by default, quiet, and never with a permission bypass.
+- **Much lighter.** Pages share one live connection instead of polling: with 50 agents, an idle Agents page went from about 1.8 MB to 17 kB a minute.
+- **Projects set themselves up from git.** The GitHub repo and the default branch are detected from the folder's remote, even when it is added later, and project settings apply without a restart.
+- **Fixes.** WSL or docker not answering is shown with the last reading instead of loading forever, and a runner container with a large disk layer no longer times out; an agent that handed back early in a very long transcript shows as done; setup finishes even if the AI forgot to tick its step; a failed rules update is retried; reloading a config file that lacks some sections no longer fails.
 
 ## What's new in 0.2.3
 
@@ -130,7 +150,7 @@ Set `LANEDECK_CONFIG` to use another file (it must exist). Copy [`config.example
 | Key | Meaning |
 |---|---|
 | `server` | `port` (the `PORT` env var wins), `host` (default `127.0.0.1`), `allowedHosts`, `accessToken`, `allowUnauthenticatedRemote` |
-| `tools` | `gh` and `git` paths; `null` = found on `PATH` |
+| `tools` | `gh`, `git` and `claude` (the Claude Code CLI, used only to chat from Telegram) paths; `null` = found on `PATH` |
 | `machine` | `wslDistro`, `ciContainer`, `runnerImage` / `runnerName` / `teamName` (regex sources), `localLabel`, `thresholds`, `remoteThresholds`, `machines` (`[{ id, label, sshAlias }]`) |
 | `github` | `org` (for the runners and jobs page), `rateBudgetPerHour` |
 | `projects[]` | `id`, `name`, `repoPath`, `repo` (`owner/name`), `defaultBranch`, `gateCheck`, `inboxDir`, `claudeProjectDir`, `me`, `reviewers[]`, `boardFiles`, `reviewMarkers`, `holds`, `profile`, `autoArchiveDays` |
@@ -149,6 +169,36 @@ Every text value in a profile may be a plain string or a pair in both languages,
   "glossary": [{ "title": { "en": "Reviews", "ar": "..." }, "entries": [{ "terms": [{ "term": "PASS", "meaning": { "en": "the plan is approved", "ar": "..." } }] }] }]
 }
 ```
+
+## Telegram (one bot per project)
+
+Each project can talk to you through its **own** Telegram bot (never one bot shared by several projects). Set it up on the project's Telegram page (sidebar, under Communication):
+
+1. In Telegram open `@BotFather`, send `/newbot` and follow the questions. Copy the token it gives you.
+2. Paste the token in the project's Telegram section and press **Connect**. lanedeck checks it with `getMe` and shows the bot's `@username`.
+3. Open the shown `t.me/<bot>?start=<code>` link (or send `/start <code>` to the bot) from your private chat. The first private chat with the one-time code is bound to the project; any other chat is ignored.
+4. **Send test message** checks the path; **Disconnect** removes the token and the chat.
+
+**The bot is quiet.** It talks only when you ask it, or about something you asked for: answers to your messages and fast commands, follow-ups (work the assistant passed to a session with `send_to_session`, a queued message that ran later, a long answer that finished after you left the chat; each is one message replying to your original message), and a question that needs you. It never announces "agent done", "PR ready" or "CI failed": those notifications stay in lanedeck (toasts, inbox, board). Older configs with an `events` object stay valid; the keys are ignored.
+
+When you send a message the bot reacts to it with 👀 and shows "typing..." while it works. There is no placeholder message, no streamed edits and no Stop button: the answer is one clean message (split only past Telegram's 4096 characters) that replies to yours, and the reaction becomes 👍 (or 😢 plus a short error line if it failed). `/stop` stays a command. A chat or bot that cannot react simply keeps working without the reaction.
+
+A waiting question arrives with its options as buttons (the suggested one is marked with a star). Pressing a button writes the `**Answer:**` line into the question's inbox file, exactly as if you had typed it, and the message changes to "Answered: X". You can also reply to the message with your own text. A button for a question that is no longer open answers politely and writes nothing.
+
+The token is stored only in your local lanedeck config file (never in the project's `.lanedeck/` folder, never in git) and is never sent back to the browser or written to a log. The bridge only talks to `api.telegram.org` over HTTPS, using long polling (no public URL or webhook is needed). The paired chat, the update offset and which questions were already sent live in `telegram-state.json` next to the config file.
+
+### Chat with the AI from Telegram (off by default)
+
+On the project's Telegram page, **Allow chatting with the AI from Telegram** lets a message you send to the bot reach the project's **lanedeck assistant**; the answer comes back to the chat as one message when it is ready (reaction and typing while it works, see above).
+
+- **The lanedeck assistant (one per project):** a Claude Code session that lanedeck owns and resumes for every message. It answers from lanedeck's data about that one project through lanedeck's own MCP tools: `questions` and `answer` (the open questions, and answering one through the same writer as the buttons), `agents` and `agent_log`, `map`, `inbox`, `prs`, `ci`, `issues`, and `send_to_session` (it hands a message to one of your Claude Code sessions, waits for its answer and relays it). It never sees code or files: it runs in an empty folder (`<config folder>/telegram/agent/<project>/`) with no built-in tool at all (`--tools ""`), only the lanedeck MCP server (`--strict-mcp-config --mcp-config <per-run file>`), and only those tools pre-allowed (`--allowedTools mcp__lanedeck__...`), so it never needs a permission prompt; anything else is refused (`--permission-prompts none`). The project is fixed by lanedeck from the bot the message came through, with a per-run token: the model cannot reach another project. `/new` (or **Reset assistant** on the page) starts a fresh assistant conversation. It does not start new agents.
+- **Without AI:** `/questions` (each open question with its buttons), `/agents`, `/status` and `/prs` are answered by lanedeck itself, from the same data.
+- **Which session:** a reply to a bot message about a session (an earlier answer, the note that the assistant passed your message on) goes straight to that session. So does every message after you pick one with `/sessions` (the five most recent, as buttons; **Automatic** goes back to the assistant).
+- **Busy sessions:** a session in the middle of a turn is not interrupted: the bot says so and offers **Queue it**; a queued message is sent when the session waits for a prompt again. One answer runs per project at a time. `/stop` stops it (only the process lanedeck started) and empties the queue. Each answer stops after the timeout set on the page (15 minutes by default).
+- **How (a session):** lanedeck runs the Claude Code CLI in the session's own folder, with an argument list (never a shell) and the message on stdin: `claude -p --resume <session> --output-format stream-json --verbose --include-partial-messages --permission-prompts none`. A resumed run keeps the session id and adds the turn to the same transcript (no `--fork-session`). Your own permission settings apply; anything that would ask for a permission is refused, because nobody can answer that prompt from Telegram. There is never a permission bypass. The CLI is found on `PATH`, or set `tools.claude`.
+- **Limit:** a Claude Code window that has the same session open shows the new turn only after it reloads.
+
+Each run (time, session, ok or error) is logged in `telegram-state.json`, and the latest ones are shown on the Telegram page. Only the paired chat can send.
 
 ## Projects and the `.lanedeck` protocol
 
@@ -179,10 +229,10 @@ The human and the AI write these files; the dashboard reads them and, only after
 ## Security model
 
 - **Local only by default.** The server binds `127.0.0.1`. Every request (pages, assets, API, SSE, WebSocket) passes one guard first: the `Host` must be loopback with the port or one of `server.allowedHosts`, and a foreign `Origin` or cross-site `/api` request is refused with 403.
-- **Remote access needs a token.** A request that does not come straight from this machine (a tunnel host, a proxy header, a non-loopback client) must carry the `sd_access` cookie, got by opening the deck once with `?token=<token>`, or an `Authorization: Bearer` header. The cookie is HttpOnly and SameSite=Strict. With `allowedHosts` set and no token the deck refuses to start. Create and rotate the token in Settings. Put a login in front of any tunnel as the outer layer; a token holder can read everything the deck shows.
+- **Remote access needs a token.** A request that does not come straight from this machine (a tunnel host, a proxy header, a non-loopback client) must carry the `sd_access` cookie, got by opening the deck once with `?token=<token>`, or an `Authorization: Bearer` header. The cookie is HttpOnly and SameSite=Strict. With `allowedHosts` set and no token the deck refuses to start. Create and rotate the token in Settings. Put a login in front of any tunnel as the outer layer; a token holder can read everything the deck shows, except LD Code and agent logs, which answer only on this machine.
 - **Settings and setup are local-only** and need a same-origin request plus a CSRF token.
 - **Project folders are untrusted.** The protocol reader and the setup dialog never follow a symlink or junction, and nothing is written outside the real project path.
-- **What never leaves the machine.** There is no telemetry and no cloud service. The deck talks to GitHub only through your own `gh` login, within a configurable request budget, and to machines you list over your own SSH. The browser gets only the harmless part of the config; paths, hosts and tool locations stay on the server.
+- **What never leaves the machine.** There is no telemetry and no cloud service. The deck talks to GitHub only through your own `gh` and `git` logins, within a configurable request budget, and to machines you list over your own SSH. Commit authors' pictures load from GitHub. If you connect a Telegram bot, it also talks to `api.telegram.org`; the chat with the AI runs your own Claude Code. The browser gets only the harmless part of the config; paths, hosts and tool locations stay on the server.
 
 ## Platform support
 

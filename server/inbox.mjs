@@ -14,7 +14,8 @@ import { fileURLToPath } from "node:url";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
-import config, { getConfig, projectById } from "./config.mjs";
+import config, { getConfig, projectById, projectSig } from "./config.mjs";
+import { tipFailure } from "./branchfail.mjs";
 import { refund, spend } from "./budget.mjs";
 import { ts } from "./i18n/server.mjs";
 import { protocolDirName, protocolDir, readProtocol, questionsOf } from "./protocol.mjs";
@@ -107,7 +108,7 @@ const baseName = (p) => String(p ?? "").split(/[\\/]/).filter(Boolean).pop() ?? 
  * otherwise only what names the target (a file's basename, a search pattern, a host).
  * Never a command, a file's content, a message body or a full URL.
  */
-function actionLine(name, input = {}) {
+export function actionLine(name, input = {}) {
   const pick = (v) => (typeof v === "string" ? oneLine(v, 140) : "");
   if (typeof input.description === "string" && input.description.trim()) return pick(input.description);
   switch (name) {
@@ -264,9 +265,9 @@ const verifyFraction = (st) => VERIFY_CEIL * (1 - Math.exp(-st.calls / VERIFY_TA
 // tool_result that is not an error; it closes the step. Only the bytes added since last time are read.
 const scanState = new Map(); // transcript path -> { offset, pending: Set<tool_use_id>, commits, step, whole }
 
-function scanTranscript(path, size) {
+export function scanTranscript(path, size) {
   let st = scanState.get(path);
-  if (!st || size < st.offset) st = { offset: 0, pending: new Set(), commits: 0, step: newStep(), whole: newStep() };
+  if (!st || size < st.offset) st = { offset: 0, pending: new Set(), commits: 0, step: newStep(), whole: newStep(), handbacks: 0, lastHandbackAt: null, workAfterHandback: false };
   scanState.set(path, st);
   if (size === st.offset) return st;
   const fd = openSync(path, "r");
@@ -288,6 +289,8 @@ function scanTranscript(path, size) {
       if (!Array.isArray(content)) continue;
       for (const b of content) {
         if (row.type === "assistant" && b.type === "tool_use" && typeof b.name === "string") {
+          if (b.name === "SubagentHandback") { st.handbacks++; st.lastHandbackAt = Date.parse(row.timestamp) || null; st.workAfterHandback = false; }
+          else if (st.handbacks) st.workAfterHandback = true;
           stepAdd(st.step, b.name, b.input ?? {});
           stepAdd(st.whole, b.name, b.input ?? {});
           if (isCommitCall(b.name, b.input)) st.pending.add(b.id);
@@ -348,8 +351,17 @@ export function judgeRows(rows) {
   const handedBack = !pending && blocks.some((b) => b.type === "tool_use" && b.name === "SubagentHandback");
   // Ended its turn without handing back: it waits for a subagent, or (older agents) that was its answer.
   const endedTurn = !pending && !handedBack && lastAssistant?.message?.stop_reason === "end_turn" && !blocks.some((b) => b.type === "tool_use");
-  return { handedBack, endedTurn, handbacks, lastHandbackAt, workAfterHandback, step, recent };
+  // What its last message still waits for from a human: an unanswered question (AskUserQuestion / plan approval), or a fast
+  // tool call (an edit, a write) that got no result: that is a permission prompt (a slow Bash may just be running, so it is not guessed).
+  const answered = new Set();
+  for (let i = lastAssistantAt + 1; i < rows.length; i++) for (const b of Array.isArray(rows[i]?.message?.content) ? rows[i].message.content : []) if (b?.type === "tool_result") answered.add(b.tool_use_id);
+  const open = blocks.filter((b) => b.type === "tool_use" && !answered.has(b.id));
+  const asking = open.some((b) => ASKING_TOOLS.has(b.name));
+  const permissionTool = !asking ? open.find((b) => PERMISSION_TOOLS.has(b.name))?.name ?? null : null;
+  return { handedBack, endedTurn, handbacks, lastHandbackAt, workAfterHandback, step, recent, asking, permissionTool };
 }
+const ASKING_TOOLS = new Set(["AskUserQuestion", "ExitPlanMode"]);
+const PERMISSION_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit", "WebFetch"]);
 
 /**
  * An agent's state from what its transcript and its parent's notes say. A report handed back counts as the
@@ -393,12 +405,17 @@ async function readAgent(path, session) {
     depth: meta.spawnDepth ?? 1,
     ...(({ branch, source }) => ({ branch, branchSource: source }))(await agentBranch(meta, rows)),
     startedAt,
+    // when the transcript was created: the agent's first start (startedAt follows the .meta.json, which Claude Code also
+    // rewrites when the agent resumes or finishes, so it can sit right next to lastAt)
+    bornAt: info.birthtimeMs > 0 ? Math.min(info.birthtimeMs, startedAt) : startedAt,
     lastAt: info.mtimeMs,
     ...judgeRows(rows),
   };
   try {
     const sc = scanTranscript(path, info.size);
     result.commits = sc.commits;
+    // the tail holds only the last 256 KB: an older hand-back is known from the whole-file pass
+    if (sc.handbacks > result.handbacks) Object.assign(result, { handbacks: sc.handbacks, lastHandbackAt: sc.lastHandbackAt, workAfterHandback: sc.workAfterHandback });
     // only the phase state, never what the calls were
     result.live = { step: { ...sc.step }, whole: { ...sc.whole } };
   } catch {
@@ -568,6 +585,32 @@ function withProgress(files, agents, ns = "") {
 }
 
 const hashOf = (x) => createHash("sha1").update(JSON.stringify(x)).digest("hex");
+/** How often the project channel resends its whole snapshot as a safety net (only when something changed). */
+const SAFETY_MS = 5 * 60e3;
+/**
+ * A project agent as the pages get it (issue #97): without what no page reads (`session` stays for the Telegram bridge, which
+ * reads the full snapshot in-process; the hand-back bookkeeping and `commits` only decide `state` and `progress` here).
+ */
+export function wireAgent(a) {
+  const { session, handedBack, lastHandbackAt, workAfterHandback, commits, stopped, ...rest } = a;
+  void session; void handedBack; void lastHandbackAt; void workAfterHandback; void commits; void stopped;
+  if (rest.progress) { const { stepFraction, estimate, held, ...p } = rest.progress; void stepFraction; void estimate; void held; rest.progress = p; }
+  return rest;
+}
+/** A snapshot as the pages get it: the lean agents, no server folder path, no clock. `filesOnly`: what the all-projects inbox reads. */
+export function wireSnapshot(s, filesOnly = false) {
+  if (filesOnly) return { files: s.files ?? [], ...(s.error ? { error: s.error } : {}), protocol: s.protocol ? { languages: s.protocol.languages ?? null } : null };
+  const { inbox, now, agents, ...rest } = s;
+  void inbox; void now;
+  return { ...rest, agents: (agents ?? []).map(wireAgent) };
+}
+/** `next` as a patch over `prev`: its id and every top-level field whose JSON differs (a field gone from `next` is null). */
+export function changedFields(prev, next) {
+  const out = { id: next.id };
+  for (const k of Object.keys(next)) if (k !== "id" && JSON.stringify(prev[k]) !== JSON.stringify(next[k])) out[k] = next[k];
+  for (const k of Object.keys(prev)) if (!(k in next)) out[k] = null;
+  return out;
+}
 
 // ---------- every project's agents, for the machine pages ----------
 // ~/.claude/projects/* : each directory is one Claude Code project. An agent is tagged with the configured project whose
@@ -614,9 +657,15 @@ const countQuestions = (files) => files.filter((f) => !/^00-README/i.test(f.name
 // project starts with the server; the others start the first time a request names them (getInbox).
 const instances = new Map();
 const globalSticky = new Map(); // topic -> last JSON text (ci.runners ...): the same for every project, replayed to a new inbox
+const snapshotHooks = new Set(); // (projectId, snapshot) -> void, run after every read of a project (the Telegram bridge)
 const clientHooks = new Set(); // (projectId) -> void, run when a page connects, before the sticky topics are replayed to it
+let sseAttach = null; // (req, res, url) -> Promise<cleanup>: the machine-wide topics on a page's channel (server/live/machine.mjs)
 
-function createInbox(P) {
+const clientSets = new Map(); // project id -> its live SSE responses; survives a rebuild of the instance, so pages stay connected
+
+function createInbox(P, { rebuilt = false } = {}) {
+  let disposed = false;
+  const sig = projectSig(P);
   // Protocol mode: the repo has a .lanedeck/ folder (docs/PROTOCOL.md). Its inbox/ is the inbox unless the config sets inboxDir.
   // Re-evaluated on every read, so a project that gets its .lanedeck/ folder (the setup dialog, or by hand) switches to
   // protocol mode without a restart.
@@ -624,6 +673,7 @@ function createInbox(P) {
   const watchers = [];
   const onChange = (_event, name) => { if (!String(name ?? "").endsWith(".tmp")) broadcast(); }; // our own temp files (replacePlain in server/safepath.mjs) must not trigger another snapshot
   function syncMode() {
+    if (disposed) return; // a read that was in flight when the instance was replaced must not open watchers again
     const d = protocolDir(P.repoPath);
     const inbox = d && !P.inboxExplicit ? join(d, "inbox") : P.inboxDir;
     if (d === PDIR && inbox === INBOX && watchers.length) return;
@@ -635,7 +685,8 @@ function createInbox(P) {
   const PROJECT = P.claudeProjectDir;
   const BRANCH = P.defaultBranch;
   let lastSnapshot = null;
-  const clients = new Set();
+  if (!clientSets.has(P.id)) clientSets.set(P.id, new Set());
+  const clients = clientSets.get(P.id);
   const sticky = new Map(); // topic -> last JSON text, replayed to a new client
   for (const [k, v] of globalSticky) sticky.set(k, v);
 
@@ -656,12 +707,13 @@ function createInbox(P) {
   }
   // ---------- live events (ONE transport: SSE on /api/p/<id>/events) ----------
   // Typed events, each naming the slice that changed; the client patches only that slice:
-  //   snapshot   the whole state ({inbox,files,agents,error}); on connect/reconnect, and as the 15 s safety net ONLY when
+  //   snapshot   the whole state ({inbox,files,agents,error}); on connect/reconnect, and as the 5 min safety net ONLY when
   //              something changed since the last snapshot was sent
   //   protocol   the .lanedeck/ data (project.md, map.md, glossary, warnings) when it changed; protocol-mode projects only
   //   inbox      {changed:[file], removed:[name], error}   the files that differ from what the clients have
-  //   agents     {changed:[agent], removed:[id]}            the live agents that differ
-  //   ci.runners the runners summary (busy/total/queued/ours) -- published by server/index.mjs from the CI reader
+  //   agents     {changed:[agent], removed:[id]}            the live agents that differ: a new agent whole, a known one as
+  //              { id, ...the fields that changed } (a cleared field is null); the page merges it into what it has
+  //   ci.runners the runners summary (busy/total/queued) -- published by server/index.mjs from the CI reader
   //   branch         the default-branch check of THIS project
   //   ping       every 20 s, so a silent (half-open) connection is noticed by the client
   const write = (res, type, text) => { try { res.write(`event: ${type}\ndata: ${text}\n\n`); } catch {} };
@@ -679,24 +731,32 @@ function createInbox(P) {
   let busy = false, again = false;
   /** Re-read the inbox + the live agents, diff against `current`, emit one typed event per changed slice. Never overlaps itself:
    *  a change that arrives while a read is running triggers one more read after it (a stale in-flight result is never final). */
-  async function refresh() {
-    if (busy) { again = true; return; }
+  let inflight = null; // the read that is running: a caller that arrives meanwhile waits for it (and asks for one more), instead of seeing no snapshot yet
+  function refresh() {
+    if (busy) { again = true; return inflight; }
     busy = true;
+    inflight = readLoop();
+    return inflight;
+  }
+  async function readLoop() {
     try {
       do {
         again = false;
         let s;
         try { s = await computeSnapshot(); } catch (e) { console.error(e); continue; }
+        if (disposed) return;
         lastSnapshot = s;
+        for (const fn of snapshotHooks) try { fn(P.id, s); } catch (e) { console.error("snapshot hook", e.message); }
         const files = new Map((s.files ?? []).map((f) => [f.name, JSON.stringify(f)]));
-        const agents = new Map(s.agents.map((a) => [a.id, JSON.stringify(a)]));
+        const agents = new Map(s.agents.map((a) => [a.id, JSON.stringify(wireAgent(a))]));
         if (current) {
           const changed = [], removed = [];
           for (const [n, j] of files) if (current.files.get(n) !== j) changed.push(JSON.parse(j));
           for (const n of current.files.keys()) if (!files.has(n)) removed.push(n);
           if (changed.length || removed.length || current.error !== (s.error ?? null)) sendAll("inbox", { changed, removed, error: s.error ?? null });
           const ac = [], ar = [];
-          for (const [i, j] of agents) if (current.agents.get(i) !== j) ac.push(JSON.parse(j));
+          // a known agent: only the fields that changed (the page merges them); a new one: whole
+          for (const [i, j] of agents) { const was = current.agents.get(i); if (was !== j) ac.push(was ? changedFields(JSON.parse(was), JSON.parse(j)) : JSON.parse(j)); }
           for (const i of current.agents.keys()) if (!agents.has(i)) ar.push(i);
           if (ac.length || ar.length) sendAll("agents", { changed: ac, removed: ar });
         }
@@ -706,9 +766,10 @@ function createInbox(P) {
       } while (again);
     } finally { busy = false; }
   }
-  const quickSnapshot = async () => {
+  /** The last read as the pages get it (wireSnapshot): GET /api/p/<id>/snapshot and every (re)connect. */
+  const quickSnapshot = async (filesOnly = false) => {
     if (!lastSnapshot) await refresh();
-    return { ...lastSnapshot, now: Date.now() };
+    return wireSnapshot(lastSnapshot, filesOnly);
   };
 
   let pending = null;
@@ -719,17 +780,18 @@ function createInbox(P) {
   syncMode();
   // Agents change every few seconds while they work (transcripts are outside the inbox, so no watcher sees them).
   const timers = [];
-  timers.push(setInterval(refresh, 4000));
-  // Safety net (editors whose saves fs.watch misses; a missed event): every 15 s a full snapshot, sent only if its hash changed
-  // since the last snapshot was sent. (The typed diff above already covers real changes; this resyncs a client that lost one.)
+  timers.push(setInterval(refresh, 4000)); timers.at(-1).unref?.();
+  // Safety net (a client that lost an event): every 5 min a full snapshot, sent only if its hash changed since the last one
+  // was sent. The typed diff above already covers every real change, and a save fs.watch misses is caught by the 4 s re-read,
+  // so this is rare: with working agents a 15 s net resent the whole snapshot (every file's text) four times a minute.
   timers.push(setInterval(() => {
     if (!clients.size || !lastSnapshot) return;
-    const { now, ...rest } = lastSnapshot; void now;
+    const rest = wireSnapshot(lastSnapshot);
     const h = hashOf(rest);
     if (h === sentSnapHash) return;
     sentSnapHash = h;
-    sendAll("snapshot", { ...rest, now: Date.now() });
-  }, 15000));
+    sendAll("snapshot", rest);
+  }, SAFETY_MS)); timers.at(-1).unref?.();
   refresh().catch(() => {});
   // Auto-archive (off unless the project sets autoArchiveDays): once shortly after start, then once a day. The setting is read
   // live, so a change in Settings applies at the next run. server/archive.mjs holds the rule.
@@ -748,7 +810,7 @@ function createInbox(P) {
   const sweepDaily = setInterval(sweep, 24 * 3600e3);
   sweepDaily.unref?.();
   timers.push(sweepDaily);
-  timers.push(setInterval(() => sendAll("ping", { t: Date.now() }), 20000));
+  timers.push(setInterval(() => sendAll("ping", { t: Date.now() }), 20000)); timers.at(-1).unref?.();
 
   // ---------- default-branch watch: our last pull of origin/<branch> vs the branch on GitHub now ----------
   // No repoPath = no local clone: the local side (fetch, reflog, git log) is skipped, never run in the dashboard's own folder.
@@ -803,8 +865,7 @@ function createInbox(P) {
     let latest = null, behind = null, newer = [], error = null, errorKind = null;
     const tip = await ghGet(`repos/${GH_REPO}/commits/${BRANCH}`);
     if (tip.body) latest = commitOf(tip.body);
-    else if (tip.denied) { error = BUDGET_MSG; errorKind = "budget"; }
-    else { error = ts("inbox.branch.ghUnreachable"); errorKind = "unreachable"; }
+    else ({ error, errorKind } = await tipFailure(tip, { branch: BRANCH, repo: GH_REPO, repoExists: async () => !!(await ghGet(`repos/${GH_REPO}`)).body }));
     if (latest && ourSha) {
       if (latest.sha === ourSha) behind = 0;
       else {
@@ -830,27 +891,29 @@ function createInbox(P) {
 
   // Measured in the background, so the page answers at once. The pace scales with the number of projects (5 min for up to
   // two projects, then +2.5 min per extra project) and the tip is an ETag request, so an unchanged branch costs nothing.
-  let branchLast = null, branchTimer = null, disposed = false;
+  let branchLast = null, branchTimer = null;
   const branchTick = async () => {
     if (!GH_REPO || disposed) return;
     try { branchLast = await branchStatus(false); publish("branch", branchLast); } catch (e) { /* keep the last reading */ }
     if (!disposed) { branchTimer = setTimeout(branchTick, Math.max(300e3, getConfig().projects.length * 150e3)); branchTimer.unref?.(); }
   };
   // Start-up staggered by project, so several projects do not all hit GitHub in the same second.
-  branchTimer = setTimeout(branchTick, 1000 + Math.max(0, getConfig().projects.findIndex((x) => x.id === P.id)) * 7000);
+  branchTimer = setTimeout(branchTick, rebuilt ? 200 : 1000 + Math.max(0, getConfig().projects.findIndex((x) => x.id === P.id)) * 7000);
   branchTimer.unref?.();
 
   return {
     id: P.id,
     /** Stop every timer and watcher (the project was removed from the config). */
-    dispose() {
+    dispose({ keepClients = false } = {}) {
       disposed = true;
       clearTimeout(branchTimer); clearTimeout(pending);
       for (const t of timers) clearInterval(t);
       for (const w of watchers.splice(0)) try { w.close(); } catch {}
-      for (const c of clients) try { c.end(); } catch {}
-      clients.clear();
+      if (!keepClients) { for (const c of clients) try { c.end(); } catch {} clients.clear(); clientSets.delete(P.id); }
     },
+    sig,
+    /** After a rebuild: read the folder again and give every connected page the whole new state (the diff base is gone). */
+    async resend() { const snap = await quickSnapshot(); if (!disposed) sendAll("snapshot", snap); },
     INBOX,
     PROJECT,
     publish,
@@ -860,17 +923,19 @@ function createInbox(P) {
     /** Read the project folder again now (after the setup wrote into it). */
     refresh,
     files: () => lastSnapshot?.files ?? [],
+    /** The last read (files + agents + the .lanedeck/ data) and the inbox folder it came from, for the Telegram bridge and the lanedeck MCP tools. */
+    last: () => ({ dir: INBOX, files: lastSnapshot?.files ?? [], agents: lastSnapshot?.agents ?? [], protocol: lastSnapshot?.protocol ?? null }),
     summary: () => ({ questions: countQuestions(lastSnapshot?.files ?? []), files: (lastSnapshot?.files ?? []).length, behind: branchLast?.behind ?? null, branch: BRANCH }),
     /** GET /api/p/<id>/branch: the cached measurement, or a fresh one (`pull`: `git fetch origin <branch>` first). */
     async branchAnswer(pull) {
-      if (!GH_REPO) return { checkedAt: new Date().toISOString(), ourSha: null, pulledAt: null, latest: null, behind: null, newer: [], before: [], days: null, error: "no project repo in the config", errorKind: null, noLocalRepo: !REPO };
+      if (!GH_REPO) return { checkedAt: new Date().toISOString(), ourSha: null, pulledAt: null, latest: null, behind: null, newer: [], before: [], days: null, error: ts("inbox.branch.noRepo"), errorKind: "no-repo", noLocalRepo: !REPO };
       if (pull || !branchLast) { branchLast = await branchStatus(pull); publish("branch", branchLast); }
       return branchLast;
     },
-    /** GET /api/p/<id>/events: an SSE client: the current snapshot at once, then every change. */
     /** How many pages hold this project's live channel open. */
     clientCount: () => clients.size,
-    async addSseClient(req, res) {
+    /** GET /api/p/<id>/events: an SSE client: the current snapshot at once, then every change. `?m=1` adds the machine-wide topics (server/live/machine.mjs). */
+    async addSseClient(req, res, url = null) {
       res.writeHead(200, {
         "content-type": "text/event-stream; charset=utf-8",
         "cache-control": "no-store",
@@ -884,7 +949,11 @@ function createInbox(P) {
       for (const fn of clientHooks) try { fn(P.id); } catch (e) { console.error("sse client hook", e.message); }
       for (const [type, t] of sticky) write(res, type, t);
       clients.add(res);
-      req.on("close", () => clients.delete(res));
+      let detach = null, closed = false;
+      req.on("close", () => { closed = true; clients.delete(res); detach?.(); });
+      if (url?.searchParams.get("m") === "1" && sseAttach) {
+        try { const d = await sseAttach(req, res, url); if (closed) d(); else detach = d; } catch (e) { console.error("machine live attach", e.message); }
+      }
     },
   };
 }
@@ -904,6 +973,25 @@ export function getInbox(id) {
 export function pruneInstances() {
   for (const [id, i] of instances) if (!projectById(id)) { try { i.dispose(); } catch {} instances.delete(id); }
 }
+/** After a config reload (or git saying something new): drop the inboxes of removed projects and rebuild the ones whose settings
+ *  changed (repoPath, inboxDir, repo, default branch ...), so a save applies at once with no restart. The old instance stops its
+ *  watchers and timers; the pages stay connected and get the new state. Returns the ids that were rebuilt. */
+export function reconcileInstances() {
+  pruneInstances();
+  const done = [];
+  for (const [id, i] of instances) {
+    const P = projectById(id);
+    if (!P || projectSig(P) === i.sig) continue;
+    try { i.dispose({ keepClients: true }); } catch {}
+    const n = createInbox(P, { rebuilt: true });
+    instances.set(id, n);
+    n.resend().catch(() => {});
+    done.push(id);
+  }
+  return done;
+}
+/** Dispose every inbox (shutdown, tests): no watcher or timer is left holding the process. */
+export function disposeAll() { for (const i of instances.values()) try { i.dispose(); } catch {} instances.clear(); }
 /** Start the first project's inbox now (as the single-project server always did). */
 export function startFirst() { return getInbox(getConfig().projects[0].id); }
 /** A topic that is the same for every project (the runners summary): kept for inboxes created later, sent to the running ones. */
@@ -915,6 +1003,10 @@ export function publish(type, data) {
 export function publishEach(type, fn) { for (const i of instances.values()) { const d = fn(i.id); if (d !== undefined) i.publish(type, d); } }
 /** Pages connected to any project's live channel (the GitHub notifications poller sleeps at 0). */
 export function clientCount() { let n = 0; for (const i of instances.values()) n += i.clientCount(); return n; }
+/** Run `fn(projectId, snapshot)` after every read of a project's inbox. */
+export function onSnapshot(fn) { snapshotHooks.add(fn); return () => snapshotHooks.delete(fn); }
+/** The machine-wide topics: `fn(req, res, url)` joins a page's channel that asked for them (`?m=1`); it returns its clean-up. */
+export function onSseAttach(fn) { sseAttach = fn; }
 /** Run `fn(projectId)` whenever a page connects to a live channel. */
 export function onClient(fn) { clientHooks.add(fn); return () => clientHooks.delete(fn); }
 /** An event for every connected client of every project (the settings page tells open tabs the config changed). */

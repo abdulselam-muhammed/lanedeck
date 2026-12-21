@@ -13,7 +13,8 @@ export default function Toasts() {
           key={t.id}
           type="button"
           onClick={() => {
-            if (t.key) select(t.key);
+            if (t.act) t.act();
+            else if (t.key) select(t.key);
             dismissToast(t.id);
           }}
           className={`toast-in grid gap-0.5 rounded-xl border border-line border-s-4 bg-pop px-3 py-1.5 text-start shadow-theme-lg ${EDGE[t.kind]}`}

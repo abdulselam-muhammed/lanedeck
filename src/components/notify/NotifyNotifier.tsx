@@ -23,7 +23,7 @@ export default function NotifyNotifier() {
         for (const it of fresh.slice(0, 3)) {
           const title = t("ntf.toast.title", { section: t(`ntf.kindLabel.${kindOf(it)}`) });
           const body = `${it.actor ? `${it.actor} · ` : ""}${it.repo}${it.number != null ? `#${it.number}` : ""} · ${it.title}`;
-          toast(title, body, "", it.projects.includes(ref.current.id) ? "__github" : "__github_all");
+          toast(title, body, "", it.projects?.includes(ref.current.id) ? "__github" : "__github_all");
           if (browser && "Notification" in window && Notification.permission === "granted") {
             try {
               const n = new Notification(title, { body, tag: "gh" + it.id + it.at, icon });

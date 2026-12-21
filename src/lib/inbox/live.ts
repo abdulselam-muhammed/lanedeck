@@ -4,11 +4,13 @@
 //    then we re-open it ourselves with backoff (1 s .. 15 s);
 //  * a tab coming back to the foreground re-checks at once;
 //  * the server sends `ping` every 20 s; 60 s of silence (a half-open connection) closes and re-opens it;
-//  * every (re)connect starts with a full `snapshot` from the server, so nothing missed while away is lost.
-export type LiveHandlers = Partial<Record<"snapshot" | "inbox" | "agents" | "ci.runners" | "branch" | "protocol" | "config" | "notify" | "notify.data" | "notify.state", (data: unknown) => void>> & {
+//  * every (re)connect starts with a full `snapshot` from the server, so nothing missed while away is lost;
+//  * `url` may be a function: it is asked again on every reopen (the machine topics name what they hold there, to resume).
+const TYPES = ["snapshot", "inbox", "agents", "ci.runners", "branch", "protocol", "config", "notify", "notify.data", "notify.state", "m.hello", "m.agents", "m.load", "m.machine", "m.tr"] as const;
+export type LiveHandlers = Partial<Record<(typeof TYPES)[number], (data: unknown) => void>> & {
   onStatus?: (connected: boolean) => void;
 };
-export function openLive(h: LiveHandlers, url = "/api/events"): () => void {
+export function openLive(h: LiveHandlers, url: string | (() => string) = "/api/events"): () => void {
   let es: EventSource | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let dog: ReturnType<typeof setInterval> | null = null;
@@ -25,9 +27,9 @@ export function openLive(h: LiveHandlers, url = "/api/events"): () => void {
   const open = () => {
     if (gone) return;
     last = Date.now();
-    const s = new EventSource(url);
+    const s = new EventSource(typeof url === "function" ? url() : url);
     es = s;
-    for (const type of ["snapshot", "inbox", "agents", "ci.runners", "branch", "protocol", "config", "notify", "notify.data", "notify.state"] as const) {
+    for (const type of TYPES) {
       s.addEventListener(type, (e) => {
         last = Date.now();
         try {
