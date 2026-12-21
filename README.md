@@ -55,6 +55,13 @@ A GitHub row says what actually happened on the thread ("bob merged #12", "carol
 
 ![lanedeck Inbox](https://raw.githubusercontent.com/abdulselam-muhammed/lanedeck/main/docs/screenshots/inbox.png)
 
+## What's new in 0.2.6
+
+- **Work map in English.** The map runs from left to right in a left-to-right interface; in Arabic it still runs from right to left. Changing the direction or the language in Settings turns an open map round without a reload.
+- **Machine load.** The Windows memory values sit right under their labels.
+
+If you moved cards by hand in an English interface, press **Auto layout** once on that map.
+
 ## What's new in 0.2.5
 
 There was no 0.2.4 on npm; this release holds everything since 0.2.3.
