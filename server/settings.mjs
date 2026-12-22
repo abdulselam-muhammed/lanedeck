@@ -19,6 +19,8 @@ import { bin, isWin, killTree, safeSpawn } from "./platform.mjs";
 import { checkSettings, configPath, getConfig, projectById, readUserFile, reloadConfig, publicConfig, remoteAuthProblem } from "./config.mjs";
 import { detectNow, detected, parseGithubRemote } from "./projectgit.mjs";
 import { changeHidden } from "./hiddenagents.mjs";
+import { desktopSessions } from "./desktop-sessions.mjs";
+import { changeRemoved, removedList } from "./removedsessions.mjs";
 import { focusAgent } from "./focus-agent.mjs";
 import { agentTranscript } from "./transcript.mjs";
 import { allAgents } from "./inbox.mjs";
@@ -253,12 +255,14 @@ export function createSettings({ port, broadcast, refresh = async () => {}, relo
     return backup;
   }
 
+  /** Whether Claude Desktop's session records were found (Settings says so under its option): counts only. */
+  const desktopStatus = async () => { try { const s = await desktopSessions.read(); return { found: s.found, records: s.records, archived: [...s.byId.values()].filter((r) => r.archived).length }; } catch { return { found: false, records: 0, archived: 0 }; } };
   async function handle(req, res, url, pid) {
     const p = url.pathname;
-    const route = p.startsWith("/api/telegram") && telegram ? "telegram" : p === "/api/settings" ? "settings" : p === "/api/settings/token" ? "token" : p === "/api/settings/csrf" ? "csrf" : p === "/api/setup" ? "setup" : p === "/api/setup/instructions" ? "instructions" : p === "/api/setup/protocol" ? "protocolRules" : p === "/api/devices" ? "devices" : p === "/api/devices/test" ? "test" : p === "/api/projects/detect" ? "detect" : p === "/api/agents/hidden" ? "hidden" : FOCUS_PATH.test(p) ? "focus" : TRANSCRIPT_PATH.test(p) ? "transcript" : null;
+    const route = p.startsWith("/api/telegram") && telegram ? "telegram" : p === "/api/settings" ? "settings" : p === "/api/settings/token" ? "token" : p === "/api/settings/csrf" ? "csrf" : p === "/api/setup" ? "setup" : p === "/api/setup/instructions" ? "instructions" : p === "/api/setup/protocol" ? "protocolRules" : p === "/api/devices" ? "devices" : p === "/api/devices/test" ? "test" : p === "/api/projects/detect" ? "detect" : p === "/api/agents/hidden" ? "hidden" : p === "/api/agents/removed" ? "removed" : FOCUS_PATH.test(p) ? "focus" : TRANSCRIPT_PATH.test(p) ? "transcript" : null;
     if (!route) return false;
     const method = req.method || "GET";
-    const allowed = { settings: ["GET", "PUT"], token: ["PUT"], csrf: ["GET"], devices: ["GET"], test: ["POST"], detect: ["POST"], hidden: ["POST"], focus: ["POST"], transcript: ["GET"], telegram: ["GET", "POST"], setup: ["GET", "POST"], instructions: ["POST"], protocolRules: ["POST"] }[route];
+    const allowed = { settings: ["GET", "PUT"], token: ["PUT"], csrf: ["GET"], devices: ["GET"], test: ["POST"], detect: ["POST"], hidden: ["POST"], removed: ["GET", "POST"], focus: ["POST"], transcript: ["GET"], telegram: ["GET", "POST"], setup: ["GET", "POST"], instructions: ["POST"], protocolRules: ["POST"] }[route];
     if (!allowed.includes(method)) return send(res, 405, { error: "method not allowed" }), true;
     const refused = guard(req, method !== "GET");
     if (refused) return send(res, refused[0], { error: refused[1] }), true;
@@ -267,7 +271,7 @@ export function createSettings({ port, broadcast, refresh = async () => {}, relo
       if (route === "settings" && method === "GET") {
         const check = checkSettings(readUserFile());
         const settings = check.ok ? check.settings : readUserFile();
-        return send(res, 200, { settings: redact(settings), csrf, path: configPath().replace(/\\/g, "/"), hasFile: fs.existsSync(configPath()), backups: backups(), invalid: check.ok ? null : check.message, accessToken: getConfig().server.accessToken, detected: detectedMap() }), true;
+        return send(res, 200, { settings: redact(settings), csrf, path: configPath().replace(/\\/g, "/"), hasFile: fs.existsSync(configPath()), backups: backups(), invalid: check.ok ? null : check.message, accessToken: getConfig().server.accessToken, detected: detectedMap(), desktopSessions: await desktopStatus() }), true;
       }
       // the token alone, for the pages that only write (hide an agent, focus its window, set up a project): the same local-only
       // guard as GET /api/settings, without sending them the whole config and the remote-access token
@@ -322,13 +326,13 @@ export function createSettings({ port, broadcast, refresh = async () => {}, relo
         const proj = projectById(pid);
         if (!proj) return send(res, 404, { error: "unknown project" }), true;
         const lang = getConfig().ui.lang;
-        if (route === "setup" && method === "GET") return send(res, 200, { ...setupStatus(proj.repoPath, lang, proj.languages), protocolUpdate: protocolUpdate(proj.repoPath, { auto: proj.autoUpdateRules !== false }) }), true;
+        if (route === "setup" && method === "GET") return send(res, 200, { ...setupStatus(proj.repoPath, lang, proj.languages, { handoffInGit: proj.handoffInGit === true }), protocolUpdate: protocolUpdate(proj.repoPath, { auto: proj.autoUpdateRules !== false }) }), true;
         const body = (await readBody(req)) || {};
         const out = route === "protocolRules" ? { updated: updateProtocol(proj.repoPath, { confirmEdited: body.confirmEdited === true }) } : route === "setup"
-          ? doSetup(proj.repoPath, lang, { gitignore: body.gitignore !== false, languages: proj.languages })
+          ? doSetup(proj.repoPath, lang, { gitignore: body.gitignore !== false, languages: proj.languages, handoffInGit: proj.handoffInGit === true })
           : addInstructions(proj.repoPath, Array.isArray(body.files) ? body.files.map(String) : [], { create: body.create === true });
         await refresh(pid).catch(() => {});
-        return send(res, 200, { ok: true, ...out, status: { ...setupStatus(proj.repoPath, lang, proj.languages), protocolUpdate: protocolUpdate(proj.repoPath) } }), true;
+        return send(res, 200, { ok: true, ...out, status: { ...setupStatus(proj.repoPath, lang, proj.languages, { handoffInGit: proj.handoffInGit === true }), protocolUpdate: protocolUpdate(proj.repoPath) } }), true;
       }
       if (route === "focus") {
         const r = await focusAgent(FOCUS_PATH.exec(p)[1], { agents: allAgents });
@@ -337,6 +341,12 @@ export function createSettings({ port, broadcast, refresh = async () => {}, relo
       if (route === "transcript") {
         const r = await agentTranscript(TRANSCRIPT_PATH.exec(p)[1], url.searchParams, { agents: allAgents });
         return send(res, r.status, r.body), true;
+      }
+      if (route === "removed") {
+        // "Remove from lanedeck" and Settings' "Removed sessions" (restore): lanedeck's own list, transcripts untouched
+        if (method === "GET") return send(res, 200, { removed: removedList() }), true;
+        const body = (await readBody(req)) || {};
+        return send(res, 200, { ok: true, removed: changeRemoved(body.action, body) }), true;
       }
       if (route === "hidden") {
         const body = (await readBody(req)) || {};

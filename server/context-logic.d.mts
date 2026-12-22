@@ -1,0 +1,14 @@
+export type ContextLevel = "ok" | "info" | "recommend" | "warn" | "critical";
+export type SessionContext = { tokens: number; limit: number | null; pct: number | null; level: ContextLevel; ttlMs: number; lastAt: number; coldCache: boolean; model: string };
+export type ContextSettings = { enabled: boolean; levels: { info: number; recommend: number; warn: number }; criticalPct: number };
+export type Said = { level?: ContextLevel; cold?: number };
+export const LEVELS: ContextLevel[];
+export const RANK: Record<ContextLevel, number>;
+export const DEFAULT_CONTEXT: ContextSettings;
+export const COLD_MARGIN_MS: number;
+export const ALERT_FRESH_MS: number;
+export const BANNER_REGROW: number;
+export function levelOf(tokens: number, limit: number | null, settings?: Partial<ContextSettings>): ContextLevel;
+export function nextAlert(session: { state: string; context?: SessionContext | null } | null | undefined, said?: Said, now?: number): { level: ContextLevel } | { cold: true } | null;
+export function bannerShows(session: { context?: SessionContext | null } | null | undefined, said: Said | undefined, dismissedPct: number | null | undefined): boolean;
+export function shortTokens(n: number): string;

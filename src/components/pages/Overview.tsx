@@ -142,7 +142,7 @@ function ActiveAgents() {
 // One muted tone per state, from the status hues (blue run, teal wait, green done, grey idle, red blocked); [light, dark].
 const SLICE: Record<"run" | "wait" | "done" | "idle" | "blocked", [string, string]> = {
   run: ["#0284c7", "#0ea5e9"],
-  wait: ["#0891b2", "#22d3ee"],
+  wait: ["#3a72a5", "#6aa4d0"],
   done: ["#0d9488", "#2dd4bf"],
   idle: ["#64839a", "#5b7a92"],
   blocked: ["#e11d48", "#be123c"],
@@ -151,16 +151,16 @@ const SLICE_KEYS = ["run", "wait", "done", "idle", "blocked"] as const;
 /** Concentric radial rings (Apache ECharts gauges): one ring per state, arc = its share of the total, from 12 o'clock; the total in the centre. */
 function StateRings({ items, total, dark }: { items: { k: (typeof SLICE_KEYS)[number]; n: number; color: string }[]; total: number; dark: boolean }) {
   const t = useT();
-  const track = dark ? "rgba(56,189,248,0.12)" : "rgba(14,116,144,0.1)";
+  const track = dark ? "rgba(255,255,255,0.06)" : "rgba(20,24,31,0.07)";
   const W = 9; // ring thickness in px
   const option: EChartsCoreOption = {
     animation: false,
     tooltip: {
       trigger: "item",
       confine: true,
-      backgroundColor: dark ? "#0a1a2f" : "#ffffff",
-      borderColor: dark ? "rgba(56,189,248,0.4)" : "#b9d3e3",
-      textStyle: { color: dark ? "#e2f3ff" : "#0b2538", fontSize: 12 },
+      backgroundColor: dark ? "#1a1c22" : "#ffffff",
+      borderColor: dark ? "rgba(150,160,175,0.3)" : "#d5d8dd",
+      textStyle: { color: dark ? "#e9ebee" : "#0b2538", fontSize: 12 },
       formatter: (p: unknown) => {
         const q = p as { seriesName: string; value: number };
         return `${q.seriesName}: <b>${q.value}</b> / ${total}`;
@@ -187,7 +187,7 @@ function StateRings({ items, total, dark }: { items: { k: (typeof SLICE_KEYS)[nu
       z: 2 + i,
     })),
     graphic: [
-      { type: "text", left: "center", top: "41%", style: { text: String(total), fill: dark ? "#e2f3ff" : "#0b2538", font: "700 26px Readex Pro, system-ui, sans-serif", textAlign: "center" } },
+      { type: "text", left: "center", top: "41%", style: { text: String(total), fill: dark ? "#e9ebee" : "#0b2538", font: "700 26px Readex Pro, system-ui, sans-serif", textAlign: "center" } },
       { type: "text", left: "center", top: "56%", style: { text: "agent", fill: dark ? "#8fb3c9" : "#4d6a7a", font: "500 12px Readex Pro, system-ui, sans-serif", textAlign: "center" } },
     ],
   };
@@ -269,13 +269,13 @@ function ActivityBars() {
   const options: ApexOptions = {
     chart: { type: "area", fontFamily: "inherit", toolbar: { show: false }, zoom: { enabled: false }, background: "transparent", animations: { enabled: false } },
     theme: { mode: dark ? "dark" : "light" },
-    colors: [dark ? "#22d3ee" : "#0891b2", dark ? "#2dd4bf" : "#0f766e"],
+    colors: [dark ? "#6aa4d0" : "#3a72a5", dark ? "#2dd4bf" : "#0f766e"],
     stroke: { curve: "smooth", width: [2.5, 1.75], dashArray: [0, 6] },
     fill: { type: ["gradient", "solid"], gradient: { shadeIntensity: 0, opacityFrom: dark ? 0.32 : 0.22, opacityTo: 0, stops: [0, 95] }, opacity: [1, 0] },
     markers: { size: 0, hover: { size: 5 } },
     legend: { show: true, position: "top", horizontalAlign: "right", fontSize: "12px", markers: { size: 5 }, itemMargin: { horizontal: 10 } },
     dataLabels: { enabled: false },
-    grid: { borderColor: dark ? "rgba(56,189,248,0.12)" : "rgba(14,116,144,0.12)", strokeDashArray: 0, xaxis: { lines: { show: false } }, padding: { left: 8, right: 8 } },
+    grid: { borderColor: dark ? "rgba(255,255,255,0.06)" : "rgba(20,24,31,0.08)", strokeDashArray: 0, xaxis: { lines: { show: false } }, padding: { left: 8, right: 8 } },
     xaxis: { categories: days.map((d) => d.label), axisBorder: { show: false }, axisTicks: { show: false }, labels: { style: { fontSize: "11px" } }, tooltip: { enabled: false } },
     yaxis: { labels: { formatter: (v: number) => String(Math.round(v)) }, forceNiceScale: true, min: 0 },
     tooltip: {

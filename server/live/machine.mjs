@@ -10,7 +10,8 @@
 //
 // Events (all JSON):
 //   m.hello    { conn, epoch }                         first, on every (re)connect
-//   m.agents   { snapshot: true, level, rev, epoch, agents, hidden, projects, windowHours }   the whole lean list
+//   m.agents   { snapshot: true, level, rev, epoch, agents, hidden, projects, windowHours }   the whole lean list (the main
+//              sessions too, as entries of kind "session" with their `context`)
 //              { rev, added: [agent], changed: [{ id, ...changed fields }], removed: [id], hidden? }   only what changed
 //   m.load     { lite: true, ready, current, thresholds, alert, machines, kernel }   every sample (~5 s), every page
 //              { full: true, ...GET /api/load, history }   the Load page: once, then { full: true, ...fields, point } per sample
@@ -27,11 +28,16 @@ import { randomBytes } from "node:crypto";
 import { readChunk } from "../transcript.mjs";
 import { statSync } from "node:fs";
 
-/** What every page reads of an agent: the notifier's board state and toast, the running count. */
-export const MIN_FIELDS = ["id", "name", "project", "state", "asking", "permissionTool", "endedTurn", "handbacks", "lastAt", "bornAt", "startedAt"];
-/** What the Agents board, its table and the overview add. */
-export const BOARD_FIELDS = [...MIN_FIELDS, "parent", "model", "branch", "branchSource", "step", "dir", "progress"];
+/** What every page reads of an agent: the notifier's board state and toast, the running count; of a main session (kind
+ *  "session") also its context, for the session-context alerts and the banner every page shows. */
+export const MIN_FIELDS = ["id", "name", "project", "state", "asking", "permissionTool", "endedTurn", "handbacks", "lastAt", "bornAt", "startedAt", "kind", "context"];
+/** What the Agents board, its table and the overview add (`session`: the main session a subagent belongs to; `placeholder`:
+ *  "older" on a session card made from its subagents, its transcript being gone). */
+export const BOARD_FIELDS = [...MIN_FIELDS, "parent", "session", "model", "branch", "branchSource", "step", "dir", "progress", "placeholder"];
 
+// a main session archived or deleted in Claude Desktop (server/desktop-sessions.mjs): the board hides it, "Show archived" shows
+// it; `removed`: removed from lanedeck (server/removedsessions.mjs), left out of the board and the table
+BOARD_FIELDS.push("desktopArchived", "desktopDeleted", "removed");
 /** One agent as the list sends it: only `fields`, normalised (no undefined, so a cleared field is sent as null). */
 export function leanAgent(a, fields = BOARD_FIELDS) {
   const out = {};
@@ -39,6 +45,7 @@ export function leanAgent(a, fields = BOARD_FIELDS) {
     if (k === "progress") out.progress = a.progress && a.progress.source !== "none" ? { pct: a.progress.pct, source: a.progress.source } : null;
     else if (k === "asking" || k === "endedTurn") out[k] = !!a[k];
     else if (k === "handbacks") out[k] = a[k] ?? 0;
+    else if (k === "session") out[k] = a.kind === "session" ? null : a.session ?? null;
     else out[k] = a[k] ?? null;
   }
   return out;
@@ -133,7 +140,8 @@ export function createMachineLive({ agents, load = () => null, machine = () => n
   }
   async function readAgents() {
     const all = await agents();
-    const d = diffAgents(current, all.agents);
+    // the main sessions ride the same list (kind "session"): one diff, one patch log; the page splits them (src/lib/live/machine.ts)
+    const d = diffAgents(current, [...all.agents, ...(all.sessions ?? [])]);
     const hidden = [...(all.hidden ?? [])].sort();
     const m = { hidden, projects: all.projects ?? [], windowHours: all.windowHours ?? null };
     const metaChanged = meta && (JSON.stringify(meta.projects) !== JSON.stringify(m.projects) || meta.windowHours !== m.windowHours);

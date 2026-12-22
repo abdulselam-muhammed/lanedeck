@@ -35,6 +35,11 @@ const QUESTION_RULE = ["**Options:**", "**Suggested:**"], MAP_RULE = ["Map chang
 const need = (f, parts) => { const t = read(f); for (const p of parts) if (!t.includes(p)) problems.push(`${f}: does not mention "${p}"`); };
 for (const f of ["docs/PROTOCOL.md", "plugin/skills/report/SKILL.md", "plugin/skills/answers/SKILL.md", "plugin/skills/init/SKILL.md", "templates/setup-prompt.txt", "templates/AGENTS-block.md"]) need(f, QUESTION_RULE);
 for (const f of ["docs/PROTOCOL.md", "plugin/skills/report/SKILL.md", "plugin/skills/map/SKILL.md", "plugin/skills/init/SKILL.md", "templates/setup-prompt.txt", "templates/AGENTS-block.md", "plugin/README.md"]) need(f, MAP_RULE);
-for (const f of ["plugin/hooks/hooks.json", "plugin/scripts/subagent-map-changes.mjs"]) if (!fs.existsSync(path.join(ROOT, f))) problems.push(`${f}: missing`);
+// Handoff (rules 3/4): the skill, the SessionStart hook and the rules say the same things.
+need("plugin/skills/handoff/SKILL.md", [".lanedeck/handoff.md", "Read CLAUDE.md, .lanedeck/handoff.md, .lanedeck/map.md and the last 20 commits."]);
+need("templates/AGENTS-block.md", ["/lanedeck:handoff", ".lanedeck/handoff.md"]);
+need("docs/PROTOCOL.md", ["handoff.md: the next session's notes", "handoffInGit"]);
+need("plugin/hooks/hooks.json", ["SessionStart", "SubagentStop"]);
+for (const f of ["plugin/hooks/hooks.json", "plugin/scripts/subagent-map-changes.mjs", "plugin/scripts/session-start.mjs"]) if (!fs.existsSync(path.join(ROOT, f))) problems.push(`${f}: missing`);
 if (problems.length) { console.error(problems.join("\n") + `\n${problems.length} protocol problem(s)`); process.exit(1); }
 console.log(`protocol ok: ${STATES.length} states agree across the dashboard, protocol, prompt and skills`);

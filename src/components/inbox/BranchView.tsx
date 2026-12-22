@@ -76,7 +76,7 @@ function LanesChart({ d }: { d: BranchData }) {
   const named = [...(d.before || []), ...(d.behind ? d.newer || [] : [])].map((c) => ({ c, t: Date.parse(c.at) }));
   const namedOf = (t: number) => named.filter((x) => dayKey(x.t) === t).sort((a, b) => b.t - a.t);
   const idx = grid.map((_, i) => i); // oldest first, so today is on the right
-  const accent = dark ? "#22d3ee" : "#0891b2";
+  const accent = dark ? "#6aa4d0" : "#3a72a5";
   const blue = dark ? "#38bdf8" : "#0284c7";
   const txt = dark ? "#8fb3c9" : "#4d6a7a";
   const label = (t: number) => new Date(t).toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
@@ -90,10 +90,10 @@ function LanesChart({ d }: { d: BranchData }) {
     tooltip: {
       trigger: "axis",
       confine: true,
-      backgroundColor: dark ? "#0a1a2f" : "#ffffff",
-      borderColor: dark ? "rgba(56,189,248,0.4)" : "#b9d3e3",
-      textStyle: { color: dark ? "#e2f3ff" : "#0b2538", fontSize: 12 },
-      axisPointer: { type: "line", lineStyle: { color: dark ? "rgba(56,189,248,0.4)" : "#a9c6da" } },
+      backgroundColor: dark ? "#1a1c22" : "#ffffff",
+      borderColor: dark ? "rgba(150,160,175,0.3)" : "#d5d8dd",
+      textStyle: { color: dark ? "#e9ebee" : "#0b2538", fontSize: 12 },
+      axisPointer: { type: "line", lineStyle: { color: dark ? "rgba(150,160,175,0.3)" : "#c9ccd2" } },
       formatter: (ps: unknown) => {
         const i = idx[(ps as { dataIndex: number }[])[0].dataIndex];
         const rows = namedOf(grid[i])
@@ -109,7 +109,7 @@ function LanesChart({ d }: { d: BranchData }) {
       axisLine: { show: false },
       axisTick: { show: false },
       axisLabel: { color: txt, fontSize: 11, interval: 0, hideOverlap: true, margin: 14 },
-      splitLine: { show: true, lineStyle: { color: dark ? "rgba(56,189,248,0.12)" : "rgba(14,116,144,0.14)", width: 1 } },
+      splitLine: { show: true, lineStyle: { color: dark ? "rgba(255,255,255,0.06)" : "rgba(20,24,31,0.08)", width: 1 } },
     },
     yAxis: { type: "value", min: 0, max: Math.max(...vals) + 2, show: false, splitLine: { show: false } },
     series: [
@@ -137,7 +137,7 @@ function LanesChart({ d }: { d: BranchData }) {
         showSymbol: true,
         itemStyle: { color: blue, opacity: 0.9 },
         lineStyle: { color: blue, width: 10, opacity: 0.32, cap: "round", join: "round" },
-        areaStyle: { color: { type: "linear", x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: "rgba(56,189,248,0.32)" }, { offset: 1, color: "rgba(56,189,248,0)" }] } },
+        areaStyle: { color: { type: "linear", x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: "rgba(106,164,208,0.28)" }, { offset: 1, color: "rgba(106,164,208,0)" }] } },
         z: 2,
       },
       { name: "us", type: "line", smooth: false, data: usData, showSymbol: false, symbol: "none", lineStyle: { color: accent, width: 2.5, cap: "round", join: "round", shadowColor: accent, shadowBlur: dark ? 10 : 0 }, emphasis: { disabled: true }, z: 3 },
@@ -183,7 +183,7 @@ function LanesCard({ d }: { d: BranchData }) {
             GitHub
           </span>
           <span className="inline-flex items-center gap-2">
-            {sw(dark ? "#22d3ee" : "#0891b2")}
+            {sw(dark ? "#6aa4d0" : "#3a72a5")}
             {t("inbox.branch.us")}
           </span>
           {known && (

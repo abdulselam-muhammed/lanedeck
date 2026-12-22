@@ -9,7 +9,7 @@ import { useLoad } from "@/components/load/LoadContext";
 import { useRunningCount } from "@/lib/live/useMachine";
 import { Icon } from "@/components/inbox/IconSprite";
 
-const item = "flex h-full shrink-0 items-center gap-1.5 px-2.5 hover:bg-gray-100 dark:hover:bg-white/5";
+const item = "flex h-full shrink-0 items-center gap-1.5 px-2.5 transition-colors hover:bg-gray-900/[0.04] hover:text-gray-900 dark:hover:bg-white/[0.04] dark:hover:text-gray-200";
 
 export default function StatusBar() {
   const { connected, updatedAt, ci } = useInbox();
@@ -28,10 +28,10 @@ export default function StatusBar() {
     <footer
       role="contentinfo"
       aria-label={t("layout.status.aria")}
-      className="fixed inset-x-0 bottom-0 z-[55] flex h-6 items-stretch overflow-x-auto border-t border-line bg-shell text-[11px] text-gray-600 no-scrollbar dark:text-gray-300"
+      className="fixed inset-x-0 bottom-0 z-[55] flex h-6 items-stretch overflow-x-auto border-t border-line bg-shell text-[11px] text-gray-500 no-scrollbar dark:text-gray-400"
     >
       <span className={`${item} cursor-default`} title={connected ? t("layout.status.liveTitle", { time }) : t("layout.status.offlineTitle")}>
-        <span className={`h-2 w-2 rounded-full ${connected ? "bg-success-500 breathe" : "bg-error-500"}`} />
+        <span className={`h-1.5 w-1.5 rounded-full ${connected ? "bg-success-500 breathe" : "bg-error-500"}`} />
         <span className="hidden sm:inline">{connected ? t("layout.status.live") : t("layout.status.offline")}</span>
         <span className="mono hidden text-muted md:inline" dir="ltr">{time}</span>
       </span>

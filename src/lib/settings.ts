@@ -6,7 +6,7 @@ export type ReviewMarkers = { fail: string[]; ask: string[]; pass: string[] };
 export type ProjectCfg = {
   id: string; name: string; repoPath: string | null; repo: string | null; defaultBranch: string | null; gateCheck: string | null;
   inboxDir: string | null; claudeProjectDir: string | null; me: string | null; reviewers: Reviewer[]; reviewMarkers: ReviewMarkers;
-  boardFiles: string[]; holds: Record<string, string>; profile: string | null; languages?: ("en" | "ar")[] | null; autoArchiveDays?: number | null; autoUpdateRules?: boolean;
+  boardFiles: string[]; holds: Record<string, string>; profile: string | null; languages?: ("en" | "ar")[] | null; autoArchiveDays?: number | null; autoUpdateRules?: boolean; handoffInGit?: boolean;
 };
 export type MachineCfg = { id: string; label?: string; sshAlias?: string; ssh?: string };
 export type Thresholds = { ram: number; cpu: number; disk: number; pagedPoolGB?: number };
@@ -19,12 +19,15 @@ export type Settings = {
   };
   github: { org: string | null; rateBudgetPerHour: number };
   notifications: { github: { enabled: boolean; sections: string[]; pollSeconds: number; hideSelf: boolean }; browser: boolean };
-  agents: { windowHours: 24 | 48 | 168 };
+  agents: { windowHours: 24 | 48 | 168; hideDesktopArchived?: boolean };
+  context?: { enabled: boolean; levels: { info: number; recommend: number; warn: number }; criticalPct: number; newSession?: "desktop" | "terminal" };
   projects: ProjectCfg[];
   ui: { lang: "ar" | "en"; dir: "rtl" | "ltr"; title: string; brand: string | null; runnerPrefix: string | null };
   [k: string]: unknown;
 };
-export type SettingsReply = { settings: Settings; csrf: string; path: string; hasFile: boolean; backups: string[]; invalid: string | null; accessToken: string | null; detected?: Record<string, GitFacts> };
+export type SettingsReply = { settings: Settings; csrf: string; path: string; hasFile: boolean; backups: string[]; invalid: string | null; accessToken: string | null; detected?: Record<string, GitFacts>;
+  /** Claude Desktop's session records on this machine (server/desktop-sessions.mjs): counts only. */
+  desktopSessions?: { found: boolean; records: number; archived: number } };
 /** What a project folder's own git says (server/projectgit.mjs): the repo and the remote's default branch, and where the branch came from. */
 export type GitFacts = { repo: string | null; defaultBranch: string | null; from: string | null };
 export type LocalDevice = {

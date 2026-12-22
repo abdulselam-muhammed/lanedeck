@@ -24,8 +24,12 @@ import { archiveSetup } from "./setup.mjs";
 import { readPlainAsync, realRoot, unsafeReason } from "./safepath.mjs";
 import { cachedGet } from "./ghcache.mjs";
 import { autoArchive } from "./archive.mjs";
+import { markDesktop } from "./desktop-sessions.mjs";
+import { withRemoved } from "./removedsessions.mjs";
 import { agentBranch } from "./agentbranch.mjs";
 import { hiddenIds } from "./hiddenagents.mjs";
+import { lastRowAt, mainSessions, newestByRows, limitOf, placeholderSessions } from "./context.mjs";
+import { contextOf } from "./context-logic.mjs";
 
 /** Agents touched within this window are listed. */
 const WINDOW_MS = 12 * 3600e3;
@@ -408,9 +412,13 @@ async function readAgent(path, session) {
     // when the transcript was created: the agent's first start (startedAt follows the .meta.json, which Claude Code also
     // rewrites when the agent resumes or finishes, so it can sit right next to lastAt)
     bornAt: info.birthtimeMs > 0 ? Math.min(info.birthtimeMs, startedAt) : startedAt,
-    lastAt: info.mtimeMs,
     ...judgeRows(rows),
   };
+  // Its last activity is its newest row's own time, never the file's mtime (a copied, synced or touched transcript gets a new
+  // mtime over weeks-old rows); the mtime only says whether to read the file again. No timed row at all: its start.
+  result.lastAt = lastRowAt(rows, info.mtimeMs) ?? result.bornAt;
+  if (result.bornAt > result.lastAt) result.bornAt = result.lastAt;
+  if (result.startedAt > result.lastAt) result.startedAt = result.lastAt;
   try {
     const sc = scanTranscript(path, info.size);
     result.commits = sc.commits;
@@ -465,10 +473,13 @@ function taskStatuses(PROJECT, session) {
   return st.status;
 }
 
-async function liveAgents(PROJECT, { windowMs = WINDOW_MS, cap = Infinity } = {}) {
+/**
+ * The subagents of a Claude Code project folder active within `windowMs` (by their rows' last time), newest first, at most
+ * `cap`, with their state. Exported for the unit test.
+ */
+export async function liveAgents(PROJECT, { windowMs = WINDOW_MS, cap = Infinity } = {}) {
   const since = Date.now() - windowMs;
-  const out = [];
-  const found = []; // { path, m, session }
+  const found = []; // { path, mtimeMs, session }
   let sessions = [];
   try {
     sessions = (await readdir(PROJECT, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name);
@@ -485,14 +496,12 @@ async function liveAgents(PROJECT, { windowMs = WINDOW_MS, cap = Infinity } = {}
     }
     const fresh = await Promise.all(names.map(async (n) => {
       const path = join(dir, n);
-      try { const m = (await stat(path)).mtimeMs; return m >= since ? { path, m, session } : null; } catch { return null; }
+      try { const m = (await stat(path)).mtimeMs; return m >= since ? { path, mtimeMs: m, session } : null; } catch { return null; }
     }));
     for (const f of fresh) if (f) found.push(f);
   }
-  found.sort((a, b) => b.m - a.m);
-  for (const f of found.slice(0, cap)) {
-    try { out.push(await readAgent(f.path, f.session)); } catch {}
-  }
+  // a recent mtime only means the file may hold something new: whether it is in the window is its rows' own last time
+  const out = await newestByRows(found, (f) => readAgent(f.path, f.session), { cap, since });
   const now = Date.now();
   const notes = new Map();
   for (const a of out) {
@@ -617,6 +626,8 @@ export function changedFields(prev, next) {
 // claudeProjectDir is that directory, or "other". Bounded: the last 48 h and at most AGENTS_CAP agents per directory.
 const allWindowMs = () => getConfig().agents.windowHours * 3600e3;
 const AGENTS_CAP = 60;
+/** Main sessions listed per Claude Code project folder (the newest ones written within the window). */
+const SESSIONS_CAP = 8;
 const normDir = (p) => String(p ?? "").replace(/[\\/]+$/, "").replace(/\\/g, "/").toLowerCase();
 let allCache = null; // { at, hours, value }
 let allBusy = null;
@@ -627,25 +638,48 @@ async function computeAllAgents() {
   const cfg = getConfig().projects;
   const byDir = new Map(cfg.map((p) => [normDir(p.claudeProjectDir), p.id]));
   const out = [];
+  const sessions = [];
+  const ctx = getConfig().context;
+  const now = Date.now();
   for (const d of dirs) {
     const full = join(root, d);
     const id = byDir.get(normDir(full)) ?? null;
     const list = await liveAgents(full, { windowMs: allWindowMs(), cap: AGENTS_CAP });
+    // The main sessions of the folder, each with its context (server/context.mjs). A session with a subagent on the board is
+    // always listed, past the cap and the window (an older one without its gauge), so the board draws every subagent in a
+    // family; one whose transcript is gone or unreadable gets a placeholder from what its subagents know.
+    const listed = await mainSessions(full, { windowMs: allWindowMs(), cap: SESSIONS_CAP, now, include: list.map((a) => a.session) });
+    for (const s of [...listed, ...placeholderSessions(listed, list)]) {
+      const state = s.state === "idle" && list.some((a) => a.session === s.id && (a.state === "run" || a.state === "wait")) ? "wait" : s.state;
+      sessions.push({ ...s, state, project: id ?? "other", dir: d });
+    }
     if (!list.length) continue;
     // A configured project with a running inbox gives its plans (checklists), so the bar matches that project's page.
     const files = id && instances.has(id) ? instances.get(id).files() : [];
     for (const a of withProgress(files, list, "g:")) out.push({ ...a, project: id ?? "other", dir: d });
   }
   out.sort((a, b) => b.lastAt - a.lastAt);
-  return { agents: out, projects: [...cfg.map((p) => p.id), "other"] };
+  // the context once every folder was read: a compaction seen in any of them gives the limit to all
+  const withContext = sessions.map(({ scan, ...s }) => ({ ...s, context: ctx.enabled && scan ? contextOf(scan, { state: s.state, now, settings: ctx, limitOf }) : null }));
+  withContext.sort((a, b) => b.lastAt - a.lastAt);
+  // `desktopArchived` / `desktopDeleted`: archived or deleted in Claude Desktop (server/desktop-sessions.mjs; the board hides it)
+  return { agents: out, sessions: await markDesktop(withContext), projects: [...cfg.map((p) => p.id), "other"] };
 }
-/** GET /api/agents: every project's agents (cached 3 s so several pages polling share one scan). */
+const allHooks = new Set(); // (value) -> void, run after every machine-wide read (the session-context alerts)
+/** Run `fn({ agents, sessions, ... })` after every machine-wide read of the agents. */
+export function onAllAgents(fn) { allHooks.add(fn); return () => allHooks.delete(fn); }
+/** GET /api/agents: every project's agents and main sessions (cached 3 s so several pages polling share one scan). */
 export async function allAgents() {
   const hours = getConfig().agents.windowHours;
   const hidden = () => hiddenIds(); // read each time: hiding is instant, the scan is cached
-  if (allCache && allCache.hours === hours && Date.now() - allCache.at < 3000) return { ...allCache.value, hidden: hidden() };
-  allBusy ??= computeAllAgents().then((value) => { allCache = { at: Date.now(), hours, value: { ...value, now: Date.now(), windowHours: hours } }; return allCache.value; }).finally(() => { allBusy = null; });
-  return { ...(await allBusy), hidden: hidden() };
+  // `removed`: a session removed from lanedeck (server/removedsessions.mjs), read each time like the hidden list
+  if (allCache && allCache.hours === hours && Date.now() - allCache.at < 3000) return withRemoved({ ...allCache.value, hidden: hidden() });
+  allBusy ??= computeAllAgents().then((value) => {
+    allCache = { at: Date.now(), hours, value: { ...value, now: Date.now(), windowHours: hours } };
+    for (const fn of allHooks) try { fn(allCache.value); } catch (e) { console.error("agents hook", e.message); }
+    return allCache.value;
+  }).finally(() => { allBusy = null; });
+  return withRemoved({ ...(await allBusy), hidden: hidden() });
 }
 
 const QID = /^##\s+[A-Z]{1,8}\d{1,3}\b/;

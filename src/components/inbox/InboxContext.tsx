@@ -1,7 +1,8 @@
 "use client";
 // The page's state (moved from the old index.html): the SSE snapshot, the tree, selection, filters,
 // collapsed state, unread tracking per file hash, new-question tracking, notifications, the default-branch check.
-import { contentLanguages, defaultContentLanguages, localizeText } from "../../../server/i18n/content.mjs";
+import { contentLanguages, defaultContentLanguages, localizeText } from "../../../server/i18n/content.mjs";
+import type { CliAuth } from "@/lib/newSession";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -60,6 +61,8 @@ type Ctx = {
   connected: boolean;
   updatedAt: number | null;
   inboxError: string | null;
+  /** The claude CLI's sign-in state (the live `cli.auth` topic; null until the server's first check). */
+  cliAuth: CliAuth | null;
   selected: string;
   filter: Filter;
   collapsed: Record<string, boolean>;
@@ -134,6 +137,7 @@ function InboxProvider({ children, projectId }: { children: React.ReactNode; pro
   const [connected, setConnected] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [inboxError, setInboxError] = useState<string | null>(null);
+  const [cliAuth, setCliAuth] = useState<CliAuth | null>(null);
   // The route decides what is on screen (the redesign); "selected" is the node or fixed view it shows.
   const pathname = usePathname();
   const router = useRouter();
@@ -376,6 +380,7 @@ function InboxProvider({ children, projectId }: { children: React.ReactNode; pro
       notify: notifyEvent, // new unread GitHub notifications: the toasts (lib/notify/useNotify.ts)
       "notify.data": notifyData, // the Inbox's GitHub rows, pushed by the server's one poller (no tab polls)
       "notify.state": notifyState, // a poll ran, rows unchanged: only "checked ... ago"
+      "cli.auth": (d) => setCliAuth(d as CliAuth), // the claude CLI's sign-in state (server/session/cli-auth.mjs)
     }, () => machineLive.liveUrl(`/api/p/${projectId}/events`));
   }, [ready, applyState, router, projectId]);
 
@@ -469,6 +474,7 @@ function InboxProvider({ children, projectId }: { children: React.ReactNode; pro
     connected,
     updatedAt,
     inboxError,
+    cliAuth,
     selected,
     filter,
     collapsed,

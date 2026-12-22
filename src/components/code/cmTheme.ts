@@ -10,7 +10,7 @@ type Pal = {
   kw: string; ctl: string; str: string; num: string; com: string; fn: string; type: string; vari: string; prop: string; re: string; tag: string; attr: string; head: string; link: string; inv: string; meta: string; bracket: string;
 };
 const DARK: Pal = {
-  bg: "#1e1e1e", fg: "#d4d4d4", gutter: "#858585", gutterActive: "#c6c6c6", line: "#2a2d2e", sel: "#264f78", selMatch: "#3a3d41", cursor: "#aeafad", panel: "#252526", border: "#3c3c3c",
+  bg: "#14161b", fg: "#d4d4d4", gutter: "#6f747d", gutterActive: "#c6c6c6", line: "#1c1f25", sel: "#264f78", selMatch: "#2c3038", cursor: "#aeafad", panel: "#1a1c22", border: "#2a2d34",
   kw: "#569cd6", ctl: "#c586c0", str: "#ce9178", num: "#b5cea8", com: "#6a9955", fn: "#dcdcaa", type: "#4ec9b0", vari: "#9cdcfe", prop: "#9cdcfe", re: "#d16969", tag: "#569cd6", attr: "#9cdcfe", head: "#569cd6", link: "#3794ff", inv: "#f44747", meta: "#9b9b9b", bracket: "#ffd700",
 };
 const LIGHT: Pal = {

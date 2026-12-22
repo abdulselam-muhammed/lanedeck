@@ -18,8 +18,10 @@ import * as agentsboard from "./areas/agentsboard.mjs";
 import * as telegram from "./areas/telegram.mjs";
 import * as code from "./areas/code.mjs";
 import * as ghprojects from "./areas/ghprojects.mjs";
+import * as session from "./areas/session.mjs";
+import * as sessionhide from "./areas/sessionhide.mjs";
 
-const AREAS = [common, layout, pages, prs, inbox, load, settings, setup, mine, notify, git, issues, agentsboard, telegram, code, ghprojects];
+const AREAS = [common, layout, pages, prs, inbox, load, settings, setup, mine, notify, git, issues, agentsboard, telegram, code, ghprojects, session, sessionhide];
 export const DICT = { en: Object.assign({}, ...AREAS.map((a) => a.en)), ar: Object.assign({}, ...AREAS.map((a) => a.ar)) };
 
 /** Text direction that goes with a language, used when the config does not set ui.dir. */

@@ -72,7 +72,7 @@ export function SetupDialog({ projectId, onClose }: { projectId: string; onClose
             {ignore && (
               <div>
                 <div className="mb-1 text-theme-xs text-muted">{t("dlg.diff")}{s.gitignore.hasLine ? ` · ${t("dlg.exists")}` : ""}</div>
-                <pre dir="ltr" className="mono m-0 overflow-auto rounded-lg border border-line bg-strip p-2 text-[12px] leading-5" data-testid="setup-diff">{`--- a/.gitignore\n+++ b/.gitignore\n${s.gitignore.hasLine ? " " + s.gitignore.line + "  (already present, no change)" : "+" + s.gitignore.line}`}</pre>
+                <pre dir="ltr" className="mono m-0 overflow-auto rounded-lg border border-line bg-strip p-2 text-[12px] leading-5" data-testid="setup-diff">{`--- a/.gitignore\n+++ b/.gitignore\n${[{ line: s.gitignore.line, hasLine: s.gitignore.hasLine }, ...(s.gitignore.handoff ? [s.gitignore.handoff] : [])].map((g) => (g.hasLine ? " " + g.line + "  (already present, no change)" : "+" + g.line)).join("\n")}`}</pre>
               </div>
             )}
             {e2 && <p role="alert" className="text-theme-sm text-error-600 dark:text-error-400" dir="ltr">{t("err")}: {e2}</p>}

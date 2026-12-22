@@ -1,4 +1,4 @@
-/* LD Code's workbench colours (VS Code's Light+ / Dark+ chrome), scoped to .ldc; the editor's own theme is in cmTheme.ts. */
+/* LD Code's workbench colours (a VS Code-like chrome in the app's own surface tones), scoped to .ldc; the editor's own theme is in cmTheme.ts. */
 .ldc {
   --ldc-bg: #ffffff;
   --ldc-side: #f8f8f8;
@@ -8,8 +8,8 @@
   --ldc-fg: #3b3b3b;
   --ldc-muted: #717171;
   --ldc-hover: rgb(0 0 0 / 0.05);
-  --ldc-active: #e4e6f1;
-  --ldc-focus: #0090f1;
+  --ldc-active: #e6e9ee;
+  --ldc-focus: #3a72a5;
   --ldc-M: #895503;
   --ldc-A: #007100;
   --ldc-D: #ad0707;
@@ -18,16 +18,16 @@
   color: var(--ldc-fg);
 }
 .dark .ldc {
-  --ldc-bg: #1e1e1e;
-  --ldc-side: #181818;
-  --ldc-bar: #252526;
-  --ldc-tab: #2d2d2d;
-  --ldc-border: #2b2b2b;
-  --ldc-fg: #cccccc;
-  --ldc-muted: #9d9d9d;
-  --ldc-hover: rgb(255 255 255 / 0.05);
-  --ldc-active: #37373d;
-  --ldc-focus: #0078d4;
+  --ldc-bg: #14161b;
+  --ldc-side: #111317;
+  --ldc-bar: #17191e;
+  --ldc-tab: #1c1f24;
+  --ldc-border: #24272d;
+  --ldc-fg: #cccfd4;
+  --ldc-muted: #8c919b;
+  --ldc-hover: rgb(255 255 255 / 0.04);
+  --ldc-active: #262a31;
+  --ldc-focus: #3a6c98;
   --ldc-M: #e2c08d;
   --ldc-A: #73c991;
   --ldc-D: #c74e39;

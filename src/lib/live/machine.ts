@@ -11,6 +11,7 @@
 //    nothing new). Stops as soon as the channel is back.
 import type { LoadData } from "@/components/load/LoadContext";
 import type { Step } from "@/lib/transcriptSteps.mjs";
+import type { SessionContext } from "../../../server/context-logic.mjs";
 
 export type MachineAgent = {
   id: string;
@@ -24,16 +25,31 @@ export type MachineAgent = {
   lastAt: number;
   bornAt: number | null;
   startedAt: number;
+  /** "session": a main Claude Code session (not a subagent); only those carry a `context` (server/context.mjs). */
+  kind?: "session" | null;
+  /** A session card made from what its subagents know: "older" (its transcript is gone or unreadable, from the server), or
+   *  "unknown" (the board's one card per project for subagents whose session is not listed). No gauge. */
+  placeholder?: "older" | "unknown" | null;
+  context?: SessionContext | null;
   // board fields (topic "agents")
   parent?: string | null;
+  /** The main session a subagent belongs to. */
+  session?: string | null;
   model?: string | null;
   branch?: string | null;
   branchSource?: "meta" | "work" | "session" | "unsure" | null;
   step?: string | null;
   dir?: string | null;
   progress?: { pct: number; source: "plan" | "phase" | "none" } | null;
+  /** A main session the user archived in Claude Desktop (server/desktop-sessions.mjs). */
+  desktopArchived?: boolean | null;
+  /** A main session deleted in Claude Desktop (its record is gone, its transcript stays). */
+  desktopDeleted?: boolean | null;
+  /** A main session removed from lanedeck (server/removedsessions.mjs): never shown until restored in Settings. */
+  removed?: boolean | null;
 };
-export type AgentsData = { agents: MachineAgent[]; projects: string[]; hidden: string[]; windowHours: number | null; level: "min" | "board" };
+/** `agents`: the subagents (what the notifier, the counts and the badges read); `sessions`: the main sessions, apart. */
+export type AgentsData = { agents: MachineAgent[]; sessions: MachineAgent[]; projects: string[]; hidden: string[]; windowHours: number | null; level: "min" | "board" };
 export type MachineInfo = { projects: { id: string; questions: number; behind: number | null }[]; github: { used: number; limit: number; owners: Record<string, { used: number; denied: number }> } };
 export type TranscriptChunk = { id: string; from: number; to: number; size: number; steps: Step[] } | { id: string; reset: true };
 type Topic = "agents" | "load" | "machine";
@@ -77,7 +93,9 @@ export const isConnected = () => connected;
 export const hasFailed = () => failed;
 
 function rebuildAgents() {
-  agentsData = { agents: [...agents.values()].sort((a, b) => b.lastAt - a.lastAt), projects, hidden, windowHours, level };
+  // the server sends the main sessions in the same list (kind "session"); every reader of `agents` keeps seeing subagents only
+  const all = [...agents.values()].sort((a, b) => b.lastAt - a.lastAt);
+  agentsData = { agents: all.filter((a) => a.kind !== "session"), sessions: all.filter((a) => a.kind === "session"), projects, hidden, windowHours, level };
 }
 
 // ---------------------------------------------------------------- the channel's URL and its events

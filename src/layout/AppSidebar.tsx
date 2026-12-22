@@ -49,7 +49,7 @@ function ProjectSwitcher() {
   const cur = projects.find((p) => p.id === id);
   const initial = (cur?.name ?? "?").slice(0, 1).toUpperCase();
   const go = () => { setMenu(false); closeMobileSidebar(); };
-  const itemCls = "flex items-center gap-2 px-2.5 py-1.5 text-theme-sm hover:bg-gray-50 dark:hover:bg-white/[0.04]";
+  const itemCls = "mx-1 flex items-center gap-2 rounded-md px-2 py-1.5 text-theme-sm transition-colors hover:bg-gray-900/[0.05] dark:hover:bg-white/[0.06]";
   return (
     <div ref={box} className="relative mb-1">
       <button
@@ -57,9 +57,9 @@ function ProjectSwitcher() {
         onClick={() => setMenu(!menu)}
         aria-haspopup="listbox"
         aria-expanded={menu}
-        className="flex w-full items-center gap-2 rounded-lg border border-line px-2 py-1.5 text-start hover:bg-gray-50 dark:hover:bg-white/[0.04]"
+        className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-start transition-colors hover:bg-gray-900/[0.05] dark:hover:bg-white/[0.05] ${menu ? "bg-gray-900/[0.05] dark:bg-white/[0.05]" : ""}`}
       >
-        <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-strip text-theme-xs font-semibold text-gray-800 dark:text-white">{initial}</span>
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-line bg-card text-theme-xs font-semibold text-gray-800 dark:text-gray-100">{initial}</span>
         <span className="grid min-w-0 flex-1 leading-tight">
           <span className="truncate text-theme-sm font-medium text-gray-900 dark:text-white">{cur?.name}</span>
           <span className="truncate text-[11px] text-muted" dir="ltr">{cur?.repo ?? cur?.id}</span>
@@ -67,7 +67,7 @@ function ProjectSwitcher() {
         <Icon name="chevron-down" className={`s14 shrink-0 text-gray-400 transition-transform ${menu ? "rotate-180" : ""}`} />
       </button>
       {menu && (
-        <div className="absolute inset-x-0 top-full z-50 mt-1 overflow-hidden rounded-lg border border-line bg-page py-1 shadow-theme-lg">
+        <div className="toast-in absolute inset-x-0 top-full z-50 mt-1 overflow-hidden rounded-xl border border-line bg-pop py-1 shadow-[var(--shadow-menu)]">
           <ul role="listbox">
             {projects.map((p) => (
               <li key={p.id} role="option" aria-selected={p.id === id}>
@@ -120,13 +120,14 @@ function BarLink({ item, active }: { item: NavItem; active: boolean }) {
       aria-label={item.label}
       aria-current={active ? "page" : undefined}
       className={`group relative grid h-10 w-12 shrink-0 place-items-center transition-colors ${
-        active ? "text-brand-600 dark:text-brand-400" : "text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"
+        active ? "text-gray-900 dark:text-white" : "text-gray-500 hover:text-gray-900 dark:text-gray-500 dark:hover:text-gray-100"
       }`}
     >
-      {active && <span className="absolute inset-y-1.5 start-0 w-0.5 rounded-full bg-brand-500" />}
+      {active && <span className="absolute inset-y-2.5 start-0 w-[2px] rounded-full bg-brand-500 dark:bg-brand-400" />}
+      <span className={`absolute inset-x-2 inset-y-1 rounded-lg transition-colors ${active ? "bg-gray-900/[0.06] dark:bg-white/[0.07]" : "group-hover:bg-gray-900/[0.04] dark:group-hover:bg-white/[0.04]"}`} />
       <span className="relative">
-        <Icon name={item.icon} className="s20" />
-        {item.pill && <span aria-hidden="true" className="absolute -top-0.5 -end-1 h-2 w-2 rounded-full bg-brand-500" />}
+        <Icon name={item.icon} className="s18" />
+        {item.pill && <span aria-hidden="true" className="absolute -top-0.5 -end-1 h-1.5 w-1.5 rounded-full bg-brand-500 ring-2 ring-[var(--shell)] dark:bg-brand-400" />}
       </span>
     </Link>
   );
@@ -238,9 +239,9 @@ const AppSidebar: React.FC = () => {
           title={label}
           aria-label={label}
           aria-expanded={panelShown}
-          className={`grid h-10 w-12 shrink-0 place-items-center transition-colors ${panelShown ? "text-gray-900 dark:text-white" : "text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"}`}
+          className={`grid h-10 w-12 shrink-0 place-items-center transition-colors ${panelShown ? "text-gray-800 dark:text-gray-200" : "text-gray-500 hover:text-gray-900 dark:text-gray-500 dark:hover:text-gray-100"}`}
         >
-          <Icon name="panel" className="s20" />
+          <Icon name="panel" className="s18" />
         </button>
         <div className="mx-auto my-1 h-px w-6 shrink-0 bg-line" />
         <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -263,12 +264,12 @@ const AppSidebar: React.FC = () => {
       >
         <MineNotifier />
         <ProjectSwitcher />
-        <p className="mt-2 mb-1 px-2 text-[11px] font-medium tracking-wider text-muted uppercase">{project.name}</p>
-        <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-2">
+        <p className="mt-2 mb-1 truncate px-2.5 text-[11.5px] font-medium text-gray-500">{project.name}</p>
+        <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pb-2">
           {projectSections.filter((g) => g.items.length).map((g) => (
             <section key={g.id} aria-label={g.label}>
-              {g.label && <p className="mb-1 px-2 text-[11px] font-medium tracking-wider text-muted uppercase">{g.label}</p>}
-              <ul className="flex flex-col gap-0.5">
+              {g.label && <p className="mb-1 px-2.5 text-[11.5px] font-medium text-gray-500">{g.label}</p>}
+              <ul className="flex flex-col gap-px">
                 {g.items.map((it) => {
                   const active = it.match(pathname);
                   return (
@@ -283,7 +284,7 @@ const AppSidebar: React.FC = () => {
                           <Icon name={it.icon} className="s16" />
                         </span>
                         <span className="menu-item-text min-w-0 flex-1 truncate text-start">{it.label}</span>
-                        {it.tag && <span dir="ltr" className="mono max-w-20 shrink-0 truncate rounded bg-strip px-1.5 text-[10.5px] leading-4 text-muted" title={it.tag}>{it.tag}</span>}
+                        {it.tag && <span dir="ltr" className="mono max-w-20 shrink-0 truncate rounded-md bg-strip px-1.5 text-[10.5px] leading-4 text-muted" title={it.tag}>{it.tag}</span>}
                         {it.pill}
                       </Link>
                     </li>

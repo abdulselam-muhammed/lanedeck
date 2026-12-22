@@ -14,7 +14,7 @@ import { publicConfig } from "../../server/config.mjs";
 import { markOf } from "@/lib/mark";
 
 // Self-hosted by next/font at build time: the page makes no font request at runtime.
-// Readex Pro: one modern variable family for Arabic and Latin, heavier base weight (500).
+// Readex Pro: one modern variable family for Arabic and Latin; regular body weight (400), headings semibold.
 const readex = Readex_Pro({
   subsets: ["arabic", "latin"],
   weight: "variable",
@@ -42,7 +42,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
         <link id="favicon" rel="icon" href={markOf(config).favicon} />
       </head>
-      <body className="bg-page font-sans font-medium text-gray-800 dark:text-gray-200">
+      <body className="bg-page font-sans font-normal text-gray-800 dark:text-gray-200">
         <IconSprite />
         <ConfigProvider value={config}>
           <ThemeProvider>

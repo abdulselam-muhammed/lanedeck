@@ -25,8 +25,8 @@ import { bloomOn, canSleep, pick3DLabels, sparksOn, wheelStep } from "@/lib/file
 type Pal = { dark: boolean; bg: string; file: Rgb; dir: Rgb; found: Rgb; cross: string; edgeDir: string; edgeFile: string; dim: string; label: string };
 type Rgb = [number, number, number];
 // bg: the app's card over the page, opaque (the scene background cannot be translucent): --card on --page in globals.css
-const DARK: Pal = { dark: true, bg: "#081425", file: [105, 148, 205], dir: [235, 245, 255], found: [255, 209, 102], cross: "rgba(255,146,48,0.9)", edgeDir: "rgba(196,214,255,0.4)", edgeFile: "rgba(176,204,255,0.2)", dim: "rgba(170,200,255,0.05)", label: "rgba(240,247,255,0.96)" };
-const LIGHT: Pal = { dark: false, bg: "#f9fbfd", file: [51, 65, 85], dir: [31, 41, 55], found: [180, 83, 9], cross: "rgba(234,88,12,0.9)", edgeDir: "rgba(100,116,139,0.55)", edgeFile: "rgba(100,116,139,0.32)", dim: "rgba(100,116,139,0.08)", label: "rgba(17,24,39,0.96)" };
+const DARK: Pal = { dark: true, bg: "#14161b", file: [105, 148, 205], dir: [235, 245, 255], found: [255, 209, 102], cross: "rgba(255,146,48,0.9)", edgeDir: "rgba(196,214,255,0.4)", edgeFile: "rgba(176,204,255,0.2)", dim: "rgba(170,200,255,0.05)", label: "rgba(240,247,255,0.96)" };
+const LIGHT: Pal = { dark: false, bg: "#ffffff", file: [51, 65, 85], dir: [31, 41, 55], found: [180, 83, 9], cross: "rgba(234,88,12,0.9)", edgeDir: "rgba(100,116,139,0.55)", edgeFile: "rgba(100,116,139,0.32)", dim: "rgba(100,116,139,0.08)", label: "rgba(17,24,39,0.96)" };
 
 type Controls = {
   autoRotate: boolean;

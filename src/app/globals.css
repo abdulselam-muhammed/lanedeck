@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 @custom-variant dark (&:is(.dark *));
-/* The brand scale is TailAdmin's own orange scale, not its default blue. */
+/* The accent (brand) scale is a calm steel blue; the gray scale is a near-neutral cool gray. */
 
 @theme {
   --font-*: initial;
@@ -39,20 +39,20 @@
   --color-current: currentColor;
   --color-transparent: transparent;
   --color-white: #ffffff;
-  --color-black: #101828;
+  --color-black: #16181c;
 
-  --color-brand-25: #f4fdff;
-  --color-brand-50: #ecfeff;
-  --color-brand-100: #cffafe;
-  --color-brand-200: #a5f3fc;
-  --color-brand-300: #67e8f9;
-  --color-brand-400: #22d3ee;
-  --color-brand-500: #06b6d4;
-  --color-brand-600: #0891b2;
-  --color-brand-700: #0e7490;
-  --color-brand-800: #155e75;
-  --color-brand-900: #164e63;
-  --color-brand-950: #083344;
+  --color-brand-25: #f5f9fc;
+  --color-brand-50: #edf4fa;
+  --color-brand-100: #d8e8f4;
+  --color-brand-200: #b5d3ea;
+  --color-brand-300: #8dbbdd;
+  --color-brand-400: #6aa4d0;
+  --color-brand-500: #4c8bbf;
+  --color-brand-600: #3a72a5;
+  --color-brand-700: #305d87;
+  --color-brand-800: #2b4e6f;
+  --color-brand-900: #27425c;
+  --color-brand-950: #172839;
 
   --color-blue-light-25: #f5fbff;
   --color-blue-light-50: #f0f9ff;
@@ -67,19 +67,19 @@
   --color-blue-light-900: #0b4a6f;
   --color-blue-light-950: #062c41;
 
-  --color-gray-25: #fcfcfd;
-  --color-gray-50: #f9fafb;
-  --color-gray-100: #f2f4f7;
-  --color-gray-200: #e4e7ec;
-  --color-gray-300: #d0d5dd;
-  --color-gray-400: #98a2b3;
-  --color-gray-500: #667085;
-  --color-gray-600: #475467;
-  --color-gray-700: #344054;
-  --color-gray-800: #1d2939;
-  --color-gray-900: #101828;
-  --color-gray-950: #0c111d;
-  --color-gray-dark: #1a2231;
+  --color-gray-25: #fbfbfc;
+  --color-gray-50: #f6f7f8;
+  --color-gray-100: #eeeff1;
+  --color-gray-200: #e1e3e7;
+  --color-gray-300: #c9ccd2;
+  --color-gray-400: #9a9fa8;
+  --color-gray-500: #70757e;
+  --color-gray-600: #52575f;
+  --color-gray-700: #383c43;
+  --color-gray-800: #23262c;
+  --color-gray-900: #16181c;
+  --color-gray-950: #0d0f12;
+  --color-gray-dark: #1b1e23;
 
   --color-orange-25: #fffaf5;
   --color-orange-50: #fff6ed;
@@ -140,16 +140,13 @@
   --shadow-theme-md:
     0px 4px 8px -2px rgba(16, 24, 40, 0.1),
     0px 2px 4px -2px rgba(16, 24, 40, 0.06);
-  --shadow-theme-lg:
-    0px 12px 16px -4px rgba(16, 24, 40, 0.08),
-    0px 4px 6px -2px rgba(16, 24, 40, 0.03);
+  /* menus and popovers: soft, deeper in the dark theme (globals.css --shadow-menu) */
+  --shadow-theme-lg: var(--shadow-menu);
   --shadow-theme-sm:
     0px 1px 3px 0px rgba(16, 24, 40, 0.1),
     0px 1px 2px 0px rgba(16, 24, 40, 0.06);
   --shadow-theme-xs: 0px 1px 2px 0px rgba(16, 24, 40, 0.05);
-  --shadow-theme-xl:
-    0px 20px 24px -4px rgba(16, 24, 40, 0.08),
-    0px 8px 8px -4px rgba(16, 24, 40, 0.03);
+  --shadow-theme-xl: var(--shadow-modal);
   --shadow-datepicker: -5px 0 0 #262d3c, 5px 0 0 #262d3c;
   --shadow-focus-ring: 0px 0px 0px 4px rgba(251, 101, 20, 0.12);
   --shadow-slider-navigation:
@@ -184,29 +181,29 @@
   ::before,
   ::backdrop,
   ::file-selector-button {
-    border-color: var(--color-gray-200, currentColor);
+    border-color: var(--line, var(--color-gray-200));
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;
   }
   body {
-    @apply relative font-medium font-sans z-1;
+    @apply relative font-normal font-sans z-1;
     font-size: 13px;
     line-height: 1.45;
   }
 }
 
 @utility menu-item {
-  @apply relative flex items-center w-full gap-2 px-2 py-1 font-medium rounded-md text-theme-sm;
+  @apply relative flex items-center w-full gap-2.5 px-2.5 py-1.5 font-medium rounded-lg text-theme-sm transition-colors duration-150;
 }
 
 @utility menu-item-active {
-  @apply bg-brand-500/[0.08] text-brand-600 dark:bg-brand-500/[0.12] dark:text-brand-400;
+  @apply bg-gray-900/[0.06] text-gray-900 dark:bg-white/[0.07] dark:text-white;
 }
 
 @utility menu-item-inactive {
-  @apply text-gray-700 hover:bg-gray-100 group-hover:text-gray-700 dark:text-gray-300 dark:hover:bg-white/5 dark:hover:text-gray-300;
+  @apply text-gray-600 hover:bg-gray-900/[0.04] hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/[0.04] dark:hover:text-gray-100;
 }
 
 @utility menu-item-icon {
@@ -214,11 +211,11 @@
 }
 
 @utility menu-item-icon-active {
-  @apply text-brand-500 dark:text-brand-400;
+  @apply text-gray-800 dark:text-gray-100;
 }
 
 @utility menu-item-icon-inactive {
-  @apply text-gray-500 group-hover:text-gray-700 dark:text-gray-400 dark:group-hover:text-gray-300;
+  @apply text-gray-400 group-hover:text-gray-600 dark:text-gray-500 dark:group-hover:text-gray-300;
 }
 
 @utility menu-item-arrow {
@@ -334,12 +331,28 @@
 }
 
 
-/* Control-room look (2026-11-05): navy glass panels with cyan hairlines. Dark is the default theme; the light
-   theme is the same language on pale blue-grey. Every page inherits it through these tokens. */
-:root { --grid-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cdefs%3E%3Cfilter id='g' x='-50%' y='-50%' width='200%' height='200%'%3E%3CfeGaussianBlur stdDeviation='1.3'/%3E%3C/filter%3E%3C/defs%3E%3Cpath d='M-10 16Q0 14 10 16Q0 18 -10 16ZM22 16Q32 14 42 16Q32 18 22 16ZM16 -10Q14 0 16 10Q18 0 16 -10ZM16 22Q14 32 16 42Q18 32 16 22Z' fill='%230ea5e9' fill-opacity='.2' filter='url(%23g)'/%3E%3Cpath d='M-10 16Q0 14 10 16Q0 18 -10 16ZM22 16Q32 14 42 16Q32 18 22 16ZM16 -10Q14 0 16 10Q18 0 16 -10ZM16 22Q14 32 16 42Q18 32 16 22Z' fill='%230e7490' fill-opacity='.17'/%3E%3C/svg%3E"); --grid-glow: rgba(56,189,248,.07); --shell: rgba(255,255,255,.78); --page: #e9f1f8; --page2: #dfeaf4; --card: rgba(255,255,255,.72); --strip: rgba(14,116,144,.08); --line: rgba(14,116,144,.2); --muted: #4d6a7a; --glow: rgba(8,145,178,.16); --pop: #f4f8fc;
-  --panel-glow: radial-gradient(120% 42% at 50% 100%, rgba(14,165,233,.12), rgba(14,165,233,.04) 55%, transparent 80%); }
-.dark { --grid-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cdefs%3E%3Cfilter id='g' x='-50%' y='-50%' width='200%' height='200%'%3E%3CfeGaussianBlur stdDeviation='1.3'/%3E%3C/filter%3E%3C/defs%3E%3Cpath d='M-10 16Q0 14 10 16Q0 18 -10 16ZM22 16Q32 14 42 16Q32 18 22 16ZM16 -10Q14 0 16 10Q18 0 16 -10ZM16 22Q14 32 16 42Q18 32 16 22Z' fill='%2322d3ee' fill-opacity='.2' filter='url(%23g)'/%3E%3Cpath d='M-10 16Q0 14 10 16Q0 18 -10 16ZM22 16Q32 14 42 16Q32 18 22 16ZM16 -10Q14 0 16 10Q18 0 16 -10ZM16 22Q14 32 16 42Q18 32 16 22Z' fill='%237dd3fc' fill-opacity='.13'/%3E%3C/svg%3E"); --grid-glow: rgba(34,211,238,.035); --shell: rgba(6,16,32,.78); --page: #030812; --page2: #071426; --card: rgba(12,30,52,.55); --strip: rgba(56,189,248,.09); --line: rgba(56,189,248,.24); --muted: #8fb3c9; --glow: rgba(34,211,238,.18); --pop: #0b1a2e;
-  --panel-glow: radial-gradient(120% 42% at 50% 100%, rgba(34,211,238,.22), rgba(56,189,248,.08) 55%, transparent 80%); }
+/* The calm look (2026-12): near-black surfaces with small tone steps (dark, the default) or an off-white page (light),
+   hairline borders, low-saturation grays for secondary text and one restrained accent (the brand scale) for primary
+   actions and the active state only. Separation comes from surface tone, not glow. Every page inherits it through these
+   tokens. The page background (traces and pulses) is CircuitBackdrop (src/layout/CircuitBackdrop.tsx). */
+:root {
+  --page: #f4f5f7; --page2: #eef0f3; --shell: #fafafb; --card: #ffffff; --pop: #ffffff;
+  --strip: rgb(20 24 31 / .045); --line: rgb(20 24 31 / .09); --muted: #636973; --glow: transparent;
+  --vignette: radial-gradient(130% 95% at 50% 40%, transparent 55%, rgb(120 135 160 / .10) 100%);
+  --hover: rgb(20 24 31 / .04); --press: rgb(20 24 31 / .07);
+  --shadow-soft: 0 1px 2px rgb(16 20 28 / .05);
+  --shadow-menu: 0 12px 32px -8px rgb(16 20 28 / .16), 0 2px 6px rgb(16 20 28 / .05);
+  --shadow-modal: 0 24px 60px -12px rgb(16 20 28 / .24), 0 4px 12px rgb(16 20 28 / .06);
+}
+.dark {
+  --page: #0b0d11; --page2: #0d1016; --shell: #0e1014; --card: #14161b; --pop: #1a1c22;
+  --strip: rgb(255 255 255 / .045); --line: rgb(255 255 255 / .075); --muted: #8c919b; --glow: transparent;
+  --vignette: radial-gradient(130% 95% at 50% 42%, transparent 50%, rgb(28 40 60 / .38) 100%);
+  --hover: rgb(255 255 255 / .04); --press: rgb(255 255 255 / .07);
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / .25);
+  --shadow-menu: 0 14px 36px -8px rgb(0 0 0 / .6), 0 0 0 1px rgb(255 255 255 / .04);
+  --shadow-modal: 0 28px 70px -12px rgb(0 0 0 / .7), 0 0 0 1px rgb(255 255 255 / .05);
+}
 @theme inline {
   --color-shell: var(--shell);
   --color-page: var(--page);
@@ -351,197 +364,193 @@
 }
 body {
   background-color: var(--page);
-  /* the backdrop: two soft colour pools on an ink-navy (dark) or near-white (light) base; fixed, pure CSS */
-  background-image: radial-gradient(900px 480px at 85% -8%, rgba(34,211,238,.10), transparent 70%), radial-gradient(760px 420px at 0% 105%, rgba(99,102,241,.08), transparent 70%), linear-gradient(180deg, var(--page) 0%, var(--page2) 100%);
+  /* a faint vignette over the flat page; the traces and pulses are drawn by CircuitBackdrop, behind everything */
+  background-image: var(--vignette);
   background-attachment: fixed;
 }
-/* the content area's backdrop (AppShell, beside the side panel, never under it): a broken blueprint grid. Each cell side
-   carries one separate segment, a spindle (pointed ends, 2px at the middle, 62% of the 32px side) with a soft blurred halo in
-   the accent colour; the crossings stay clear. One small SVG tile per theme (--grid-tile). It fades towards the bottom, sits on
-   a gentle glow that is brightest at the top, and the glass cards (blur + tint) fade it under them. Static. */
-.content-backdrop {
-  background-image:
-    linear-gradient(180deg, transparent 45%, var(--page2) 100%),
-    var(--grid-tile),
-    radial-gradient(ellipse 110% 70% at 50% -10%, var(--grid-glow), transparent 70%);
-  background-size: 100% 100%, 32px 32px, 100% 100%;
-  background-repeat: no-repeat, repeat, no-repeat;
-  background-attachment: fixed;
-}
-/* Stat tiles: a slanted card (a parallelogram: the side edges lean, top and bottom stay level; the content is skewed back so
-   it stays upright; mirrored in RTL; plain rectangles under 640px). The accent colour (--tile-accent, set per tile) shows only
-   as a soft coloured haze inside, like smoke: barely there at the top, denser and a little deeper towards the bottom. Static. */
-.tile-smoke { position: relative; isolation: isolate; overflow: hidden; --smoke-a: 16%; }
-.dark .tile-smoke { --smoke-a: 26%; }
-.tile-smoke::before {
-  content: "";
-  position: absolute;
-  inset: -12px;
-  z-index: -1;
-  pointer-events: none;
-  --s1: color-mix(in srgb, var(--tile-accent, var(--color-gray-400)) var(--smoke-a), transparent);
-  --s2: color-mix(in srgb, var(--tile-accent, var(--color-gray-400)) calc(var(--smoke-a) * .6), transparent);
-  background-image:
-    radial-gradient(70% 60% at 22% 112%, var(--s1), transparent 72%),
-    radial-gradient(60% 55% at 78% 104%, var(--s1), transparent 70%),
-    radial-gradient(55% 45% at 50% 72%, var(--s2), transparent 75%),
-    radial-gradient(40% 35% at 88% 58%, var(--s2), transparent 80%),
-    linear-gradient(180deg, transparent 25%, var(--s2) 100%);
-  filter: blur(8px);
-}
-/* Panels (Card and the few hand-made panels): the stat tiles' surface, kept straight and much quieter. The accent haze
-   (--tile-accent, brand by default) lives only along the bottom edge, in fixed pixel heights, so a tall table stays clean;
-   no blur and no overflow clipping, so menus inside a panel are never cut. */
-.panel-smoke { position: relative; isolation: isolate; --smoke-a: 9%; }
-.dark .panel-smoke { --smoke-a: 15%; }
-.panel-smoke::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  pointer-events: none;
-  --s1: color-mix(in srgb, var(--tile-accent, var(--color-brand-500)) var(--smoke-a), transparent);
-  --s2: color-mix(in srgb, var(--tile-accent, var(--color-brand-500)) calc(var(--smoke-a) * .5), transparent);
-  background-image:
-    radial-gradient(55% 140px at 15% 100%, var(--s1), transparent 75%),
-    radial-gradient(50% 120px at 85% 100%, var(--s1), transparent 75%),
-    radial-gradient(40% 90px at 50% 100%, var(--s2), transparent 80%),
-    linear-gradient(180deg, transparent calc(100% - 160px), var(--s2) 100%);
-}
-@media (min-width: 640px) {
-  .tile-slant { transform: skewX(-6deg); }
-  .tile-slant > .tile-upright { transform: skewX(6deg); }
-  [dir="rtl"] .tile-slant { transform: skewX(6deg); }
-  [dir="rtl"] .tile-slant > .tile-upright { transform: skewX(-6deg); }
-}
-/* Page header plates (PageHeader): the start plate (title) reaches the page edge and its inner end is cut on a slant, bottom
-   longer than top; the end plate (status, buttons) has its top edge longer, so the two slants run parallel and the empty
-   middle, where the grid shows, is a slanted band. A soft accent glow bleeds sideways from each slant (a thin band, blurred by its parent so the plate's
-   clip does not cut it). Mirrored for RTL. */
-.hdr-plate { position: relative; isolation: isolate; --slant: 26px; padding: 8px 12px; }
-.hdr-face { position: absolute; inset: 0; z-index: -1; pointer-events: none; background-color: var(--card);
-  background-image: linear-gradient(180deg, rgba(255,255,255,.05), transparent 40%), linear-gradient(180deg, transparent 55%, color-mix(in srgb, var(--color-brand-500) 7%, transparent));
-  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
-.hdr-glow { position: absolute; top: 0; bottom: 0; width: calc(var(--slant) + 28px); z-index: -1; pointer-events: none; filter: blur(5px); }
-.hdr-glow > span { position: absolute; inset: 0; background: color-mix(in srgb, var(--color-brand-500) 75%, transparent); }
-.dark .hdr-glow > span { background: color-mix(in srgb, var(--color-brand-400) 80%, transparent); }
-.hdr-start { margin-inline-start: -10px; padding-inline-start: 14px; padding-inline-end: calc(var(--slant) + 16px); }
-.hdr-end { margin-inline-end: -10px; padding-inline-end: 14px; padding-inline-start: calc(var(--slant) + 16px); }
-/* start plate: bottom edge longer (its inner end reaches the centre at the bottom); LTR = slant on the right */
-.hdr-start .hdr-face { clip-path: polygon(0 0, calc(100% - var(--slant)) 0, 100% 100%, 0 100%); }
-.hdr-start .hdr-glow { right: -14px; left: auto; }
-.hdr-start .hdr-glow > span { clip-path: polygon(14px 0, 16px 0, calc(16px + var(--slant)) 100%, calc(14px + var(--slant)) 100%); }
-[dir="rtl"] .hdr-start .hdr-face { clip-path: polygon(var(--slant) 0, 100% 0, 100% 100%, 0 100%); }
-[dir="rtl"] .hdr-start .hdr-glow { left: -14px; right: auto; }
-[dir="rtl"] .hdr-start .hdr-glow > span { clip-path: polygon(calc(12px + var(--slant)) 0, calc(14px + var(--slant)) 0, 14px 100%, 12px 100%); }
-/* end plate: top edge longer (its inner end reaches the centre at the top), so the two slants run parallel; LTR = slant on the left */
-.hdr-end .hdr-face { clip-path: polygon(0 0, 100% 0, 100% 100%, var(--slant) 100%); }
-.hdr-end .hdr-glow { left: -14px; right: auto; }
-.hdr-end .hdr-glow > span { clip-path: polygon(12px 0, 14px 0, calc(14px + var(--slant)) 100%, calc(12px + var(--slant)) 100%); }
-[dir="rtl"] .hdr-end .hdr-face { clip-path: polygon(0 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%); }
-[dir="rtl"] .hdr-end .hdr-glow { right: -14px; left: auto; }
-[dir="rtl"] .hdr-end .hdr-glow > span { clip-path: polygon(calc(14px + var(--slant)) 0, calc(16px + var(--slant)) 0, 16px 100%, 14px 100%); }
-@media (max-width: 767px) {
-  .hdr-plate { --slant: 14px; }
-  .hdr-start { margin-inline-start: -8px; flex-basis: 100%; }
-  .hdr-end { margin-inline-end: -8px; margin-inline-start: auto; }
-}
-/* ---- Data tables (.dt): rows as soft cards. Separate rows with a small gap, a rounded translucent surface per row (drawn on
-   the cells, since a row cannot round), no full-width grid lines. The header is a translucent sticky band of small muted
-   labels over a soft glow line. Hover lifts the row with the tiles' accent glow; an open row (.dt-on) keeps a faint haze.
-   Tables marked .dt-stack become stacked cards on phones, each cell labelled from data-label. */
-.dt { border-collapse: separate !important; border-spacing: 0 6px; }
+/* the circuit traces (CircuitBackdrop): fixed behind everything, never catching the pointer */
+:root { --trace: rgb(60 72 95 / .12); --trace-node: rgb(60 72 95 / .28); }
+.dark { --trace: rgb(150 165 190 / .24); --trace-node: rgb(165 180 205 / .65); }
+.circuit-backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.circuit-backdrop > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.circuit-backdrop path { fill: none; stroke: var(--trace); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.circuit-backdrop circle { fill: var(--trace-node); }
+/* kept as a hook (AppShell); the old blueprint grid is gone, the page background shows through */
+.content-backdrop { background: none; }
+/* Stat tiles and panels: plain rounded surfaces now. The old smoke/slant class names stay as harmless hooks. */
+.tile-smoke, .panel-smoke { position: relative; }
+/* Page header: one quiet row, title on the start side, the page's status and buttons on the end side. */
+.hdr-plate { position: relative; }
+/* ---- Data tables (.dt): plain rows on the panel, separated by hairlines; a soft rounded fill on hover and for the open
+   row (.dt-on). The header is a sticky band of small muted labels. Tables marked .dt-stack become stacked cards on phones,
+   each cell labelled from data-label. */
+.dt { border-collapse: separate !important; border-spacing: 0; }
 .dt > thead > tr { background: none !important; border: 0 !important; }
-.dt > thead th { position: sticky; top: 0; z-index: 2; padding-block: 7px !important; font-size: 11px !important; font-weight: 600 !important; letter-spacing: .05em; text-transform: uppercase; color: var(--muted) !important;
-  background: color-mix(in srgb, var(--page) 55%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
-  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--color-brand-500) 30%, transparent), 0 8px 12px -12px color-mix(in srgb, var(--color-brand-500) 70%, transparent); }
+.dt > thead th { position: sticky; top: 0; z-index: 2; padding-block: 8px !important; font-size: 11px !important; font-weight: 500 !important; letter-spacing: .02em; color: var(--muted) !important;
+  background: var(--card); box-shadow: inset 0 -1px 0 var(--line); }
 .dt > tbody > tr { border-width: 0 !important; background: none !important; }
-.dt > tbody > tr > td { background: color-mix(in srgb, var(--card) 88%, transparent); border-block: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
-  transition: background-color .15s, box-shadow .15s, transform .15s; }
-.dt > tbody > tr > td:first-child { border-inline-start: 1px solid color-mix(in srgb, var(--line) 55%, transparent); border-start-start-radius: 10px; border-end-start-radius: 10px; }
-.dt > tbody > tr > td:last-child { border-inline-end: 1px solid color-mix(in srgb, var(--line) 55%, transparent); border-start-end-radius: 10px; border-end-end-radius: 10px; }
-.dt > tbody > tr:hover > td { background: color-mix(in srgb, var(--color-brand-500) 5%, var(--card)); border-color: color-mix(in srgb, var(--color-brand-500) 28%, transparent);
-  box-shadow: 0 10px 18px -14px color-mix(in srgb, var(--color-brand-500) 75%, transparent); }
-.dt > tbody > tr.dt-on > td { background: radial-gradient(140% 220% at 50% 120%, color-mix(in srgb, var(--color-brand-500) 12%, transparent), transparent 70%), color-mix(in srgb, var(--card) 88%, transparent); }
-@media (prefers-reduced-motion: no-preference) { .dt > tbody > tr:hover > td { transform: translateY(-1px); } }
-.dt .tag { height: 20px; border-radius: 999px; border-color: transparent; padding: 0 8px; background: var(--strip); color: var(--muted); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 60%, transparent); }
+.dt > tbody > tr > td { background: transparent; border-bottom: 1px solid var(--line); transition: background-color .12s; }
+.dt > tbody > tr:last-child > td { border-bottom-color: transparent; }
+.dt > tbody > tr > td:first-child { border-start-start-radius: 8px; border-end-start-radius: 8px; }
+.dt > tbody > tr > td:last-child { border-start-end-radius: 8px; border-end-end-radius: 8px; }
+.dt > tbody > tr:hover > td { background: var(--hover); }
+.dt > tbody > tr.dt-on > td { background: var(--press); }
+.dt .tag { height: 20px; border-radius: 6px; border-color: transparent; padding: 0 7px; background: var(--strip); color: var(--muted); }
 .dt-empty { color: color-mix(in srgb, var(--muted) 45%, transparent); }
-.dt-bar { display: block; height: 5px; overflow: hidden; border-radius: 999px; background: var(--strip); }
-.dt-bar > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--color-brand-500) 55%, transparent), var(--color-brand-400)); box-shadow: 0 0 8px color-mix(in srgb, var(--color-brand-400) 60%, transparent); }
-[dir="rtl"] .dt-bar > span { background: linear-gradient(270deg, color-mix(in srgb, var(--color-brand-500) 55%, transparent), var(--color-brand-400)); }
-.dt-bar.is-done > span { background: linear-gradient(90deg, color-mix(in srgb, var(--color-success-500) 55%, transparent), var(--color-success-500)); box-shadow: 0 0 8px color-mix(in srgb, var(--color-success-500) 45%, transparent); }
-/* status pill: a haze of the state colour (--pill) with a glowing dot; .pulse breathes for "working" */
-.st-pill { --pill: var(--color-gray-400); display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; line-height: 18px; white-space: nowrap;
-  color: color-mix(in srgb, var(--pill) 72%, #0b1220); background: radial-gradient(130% 180% at 0% 50%, color-mix(in srgb, var(--pill) 22%, transparent), transparent 75%), color-mix(in srgb, var(--pill) 8%, transparent);
-  box-shadow: 0 0 14px -6px color-mix(in srgb, var(--pill) 70%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--pill) 18%, transparent); }
-[dir="rtl"] .st-pill { padding: 2px 8px 2px 10px; background: radial-gradient(130% 180% at 100% 50%, color-mix(in srgb, var(--pill) 22%, transparent), transparent 75%), color-mix(in srgb, var(--pill) 8%, transparent); }
-.dark .st-pill { color: color-mix(in srgb, var(--pill) 70%, #ffffff); }
-.st-pill::before { content: ""; width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: var(--pill); box-shadow: 0 0 6px var(--pill); }
+.dt-bar { display: block; height: 4px; overflow: hidden; border-radius: 999px; background: var(--strip); }
+.dt-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--color-brand-500); }
+.dark .dt-bar > span { background: var(--color-brand-400); }
+.dt-bar.is-done > span { background: var(--color-success-500); }
+/* session-context gauge (src/components/agents/ContextGauge.tsx): the level colour (--g) on a dot, the number and a thin bar */
+.ctx-gauge { --g: var(--color-gray-400); display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 11.5px; line-height: 18px; }
+.ctx-gauge.is-info { --g: var(--color-brand-500); } .ctx-gauge.is-recommend { --g: var(--color-warning-400); }
+.ctx-gauge.is-warn { --g: var(--color-orange-500); } .ctx-gauge.is-critical { --g: var(--color-error-500); }
+.ctx-dot { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: var(--g); }
+.ctx-bar { display: block; width: 44px; height: 4px; flex: 0 0 44px; overflow: hidden; border-radius: 999px; background: var(--strip); }
+.ctx-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--g); }
+.ctx-tip { position: fixed; z-index: 70; width: min(320px, 80vw); pointer-events: none; }
+.ctx-tip[hidden] { display: none; }
+/* status pill: a flat tint of the state colour (--pill) with a small dot; .pulse breathes for "working" */
+.st-pill { --pill: var(--color-gray-400); display: inline-flex; align-items: center; gap: 6px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 500; line-height: 18px; white-space: nowrap;
+  color: color-mix(in srgb, var(--pill) 75%, #111318); background: color-mix(in srgb, var(--pill) 11%, transparent); }
+.dark .st-pill { color: color-mix(in srgb, var(--pill) 70%, #ffffff); background: color-mix(in srgb, var(--pill) 14%, transparent); }
+.st-pill::before { content: ""; width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: var(--pill); }
 .st-pill.is-run { --pill: var(--color-brand-500); } .st-pill.is-wait { --pill: var(--color-warning-500); } .st-pill.is-done { --pill: var(--color-success-500); }
 .st-pill.is-fail { --pill: var(--color-error-500); } .st-pill.is-idle { --pill: var(--color-gray-400); }
-@keyframes st-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(.7); } }
-@media (prefers-reduced-motion: no-preference) { .st-pill.pulse::before { animation: st-pulse 1.6s ease-in-out infinite; } }
-/* segmented filters: the active chip glows */
-.seg-on { background: var(--card); color: inherit; box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-brand-500) 45%, transparent), 0 0 14px -4px color-mix(in srgb, var(--color-brand-500) 70%, transparent); }
+@keyframes st-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+@media (prefers-reduced-motion: no-preference) { .st-pill.pulse::before { animation: st-pulse 1.8s ease-in-out infinite; } }
+/* Agents board families (src/components/agents/AgentsBoard.tsx): a main session's card with its subagents as an org chart
+   under it. Wide screens: a stem from the card's middle, one bus a row, a drop to each circle node; an extra row hangs off a
+   trunk on the start side; a subagent's own subagents nest the same way. Narrow screens: the same tree vertically, a stem
+   on the start side and a tick to each node. Lines are borders on pseudo-elements, logical sides only (RTL mirrors). */
+:root { --rail: rgb(20 24 31 / .2); }
+.dark { --rail: rgb(255 255 255 / .17); }
+.fam-card.has-kids::after { content: ""; position: absolute; bottom: -4px; inset-inline-start: 12px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--rail); box-shadow: 0 0 0 2px var(--card); }
+.org-kids { position: relative; }
+.org-row { margin: 0; padding: 0; list-style: none; }
+.org-item { position: relative; min-width: 0; }
+.org-item::before, .org-item::after { content: ""; position: absolute; box-sizing: border-box; pointer-events: none; }
+.org-node { position: relative; display: flex; gap: 10px; width: 100%; padding: 0; border: 0; border-radius: 10px; background: none; text-align: start; cursor: pointer; }
+.org-node:focus-visible { outline: 2px solid color-mix(in srgb, var(--color-brand-500) 70%, transparent); outline-offset: 3px; }
+.org-dot { --d: var(--color-gray-400); position: relative; display: grid; place-items: center; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--d);
+  background: color-mix(in srgb, var(--d) 12%, var(--card)); color: var(--d); font-size: 11px; font-weight: 600; line-height: 1; transition: box-shadow .12s; }
+.org-node:hover .org-dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--d) 22%, transparent); }
+.org-dot.is-run { --d: var(--color-brand-500); } .org-dot.is-wait { --d: var(--color-warning-500); } .org-dot.is-done { --d: var(--color-success-500); }
+.org-dot.is-more { border-style: dashed; background: transparent; color: var(--muted); }
+.org-dot.pulse { border-color: color-mix(in srgb, var(--d) 35%, transparent); }
+.org-dot.pulse::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid var(--d); }
+@media (prefers-reduced-motion: no-preference) { .org-dot.pulse::after { animation: st-pulse 1.8s ease-in-out infinite; } }
+.org-badge { position: absolute; top: -5px; inset-inline-end: -5px; display: grid; place-items: center; width: 15px; height: 15px; border-radius: 50%;
+  background: var(--color-warning-500); color: #fff; font-size: 10px; font-weight: 700; box-shadow: 0 0 0 2px var(--card); }
+.org-text { display: grid; min-width: 0; gap: 1px; }
+.org-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 12px; font-weight: 500; line-height: 15px; color: var(--color-gray-800); overflow-wrap: anywhere; }
+.dark .org-title { color: rgb(255 255 255 / .9); }
+.org-time { font-size: 11px; line-height: 14px; color: var(--muted); }
+.org-time.is-needs, .org-why { color: var(--color-warning-700); }
+.dark .org-time.is-needs, .dark .org-why { color: var(--color-warning-400); }
+.org-why { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 11px; font-weight: 500; line-height: 14px; }
+@media (max-width: 1023px) {
+  .org-kids { padding-inline-start: 36px; }
+  .org-item { padding-top: 8px; }
+  .org-item::before { top: 0; bottom: 0; inset-inline-start: -21px; border-inline-start: 1.5px solid var(--rail); }
+  .org-item::after { top: 24px; inset-inline-start: -21px; width: 17px; border-top: 1.5px solid var(--rail); }
+  .org-kids > .org-row:last-child > .org-item:last-child::before { bottom: auto; width: 17px; height: 25.5px; border-bottom: 1.5px solid var(--rail); border-end-start-radius: 8px; }
+  .org-kids > .org-row:last-child > .org-item:last-child::after { display: none; }
+  .org-node { align-items: flex-start; }
+  .org-dot { width: 32px; height: 32px; flex: 0 0 32px; }
+  .org-text { padding-top: 1px; }
+  .org-node.has-kids::after { content: ""; position: absolute; top: 32px; bottom: 0; inset-inline-start: 15px; border-inline-start: 1.5px solid var(--rail); }
+}
+@media (min-width: 1024px) {
+  .fam-card.has-kids::after { inset-inline-start: calc(50% - 4px); }
+  .org-scroll { --u: 104px; overflow-x: auto; padding-inline: 8px; }
+  .org-kids { padding-top: 18px; }
+  .org-kids::before { content: ""; position: absolute; top: 0; height: 18px; inset-inline-start: 50%; border-inline-start: 1.5px solid var(--rail); }
+  .org-row { position: relative; display: flex; justify-content: safe center; }
+  .org-item { display: flex; width: calc(var(--u) * var(--w, 1)); flex: 0 0 auto; flex-direction: column; align-items: center; padding: 18px 4px 14px; }
+  .org-item::before { top: 0; inset-inline-start: 0; width: 50%; border-top: 1.5px solid var(--rail); }
+  .org-item::after { top: 0; inset-inline-end: 0; width: 50%; height: 18px; border-top: 1.5px solid var(--rail); border-inline-start: 1.5px solid var(--rail); }
+  .org-row > .org-item:first-child::before { border-top: 0; }
+  .org-row > .org-item:last-child::after { border-top: 0; }
+  .org-row > .org-item:first-child::after { border-start-start-radius: 8px; }
+  .org-row > .org-item:last-child:not(:first-child)::before { width: calc(50% + 1.5px); border-inline-end: 1.5px solid var(--rail); border-start-end-radius: 8px; height: 18px; }
+  .org-row > .org-item:last-child:not(:first-child)::after { display: none; }
+  /* several rows: the block is as wide as its widest row and centred, so the side trunk runs close to the nodes */
+  .org-kids.is-multi { width: calc(var(--u) * var(--rw, 1)); max-width: 100%; margin-inline: auto; }
+  .org-kids.is-multi > .org-row::before { content: ""; position: absolute; top: 0; inset-inline-start: 0; width: 50%; border-top: 1.5px solid var(--rail); }
+  .org-kids.is-multi > .org-row:not(:last-child)::after { content: ""; position: absolute; top: 0; bottom: 0; inset-inline-start: 0; border-inline-start: 1.5px solid var(--rail); }
+  .org-item > .org-kids { align-self: stretch; }
+  .org-node { flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+  .org-dot { width: 40px; height: 40px; flex: 0 0 40px; }
+  .org-text { justify-items: center; }
+}
+@media (min-width: 1280px) { .org-scroll { --u: 124px; } }
+@media (min-width: 1536px) { .org-scroll { --u: 140px; } }
+/* segmented filters: the active chip is a raised surface */
+.seg-on { background: var(--pop); color: inherit; box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--line); }
 .dt-search { transition: border-color .15s, box-shadow .15s; }
-.dt-search:focus { border-color: color-mix(in srgb, var(--color-brand-500) 60%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand-500) 18%, transparent), 0 0 16px -6px var(--color-brand-500); }
+.dt-search:focus { border-color: color-mix(in srgb, var(--color-brand-500) 55%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand-500) 16%, transparent); }
 @media (max-width: 639px) {
   .dt.dt-stack { min-width: 0 !important; border-spacing: 0; }
   .dt.dt-stack > thead { display: none; }
   .dt.dt-stack, .dt.dt-stack > tbody, .dt.dt-stack > tbody > tr, .dt.dt-stack > tbody > tr > td { display: block; width: 100%; }
-  .dt.dt-stack > tbody > tr { margin-bottom: 8px; border-radius: 12px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--line) 55%, transparent) !important; background: color-mix(in srgb, var(--card) 88%, transparent) !important; }
+  .dt.dt-stack > tbody > tr { margin-bottom: 8px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line) !important; background: var(--card) !important; }
   .dt.dt-stack > tbody > tr > td { max-width: none !important; border: 0 !important; border-radius: 0 !important; background: none !important; padding: 4px 12px !important; }
   .dt.dt-stack > tbody > tr > td:first-child { padding-top: 10px !important; }
   .dt.dt-stack > tbody > tr > td:last-child { padding-bottom: 10px !important; }
-  .dt.dt-stack > tbody > tr > td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; font-size: 10.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  .dt.dt-stack > tbody > tr > td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; font-size: 10.5px; font-weight: 500; letter-spacing: .02em; color: var(--muted); }
 }
-/* glass cards, a soft glow on hover */
-[class*="bg-card"] { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); transition: box-shadow .2s, border-color .2s; }
-[class*="bg-card"]:hover { box-shadow: 0 0 18px var(--glow); }
-[class*="bg-shell"] { -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
-/* the big numbers glow faintly in the dark theme */
-.dark [class*="text-[28px]"] { font-family: var(--font-jetbrains), ui-monospace, monospace; text-shadow: 0 0 16px rgba(34,211,238,.4); font-variant-numeric: tabular-nums; }
-.dark h1 { text-shadow: 0 0 22px rgba(34,211,238,.22); }
-:focus-visible { outline: 2px solid var(--text-3, #8b8f98); outline-offset: 2px; }
+/* cards are opaque surfaces: no glass blur (it would re-blur the animated background every frame), no glow */
+[class*="bg-card"] { transition: background-color .15s, border-color .15s; }
+/* a card inside a card steps one tone up, so nested surfaces stay apart without a heavier border */
+[class*="bg-card"] [class*="bg-card"] { background-color: var(--pop); }
+.big-num, .dark [class*="text-[28px]"] { font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid color-mix(in srgb, var(--color-brand-500) 70%, transparent); outline-offset: 2px; }
 @utility header-icon-btn {
-  @apply relative flex items-center justify-center text-gray-500 transition-colors bg-strip rounded-full h-7 w-7 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-white;
+  @apply relative flex items-center justify-center text-gray-500 transition-colors rounded-lg h-7 w-7 hover:bg-gray-900/[0.05] hover:text-gray-800 dark:text-gray-400 dark:hover:bg-white/[0.06] dark:hover:text-white;
 }
 
 html { scrollbar-gutter: stable; }
 
-/* the side panel and the activity bar: a soft accent glow rising from the bottom, behind the items (the background-color stays bg-shell) */
-.panel-glow { background-image: var(--panel-glow); background-repeat: no-repeat; }
-@media (prefers-reduced-motion: no-preference) { .panel-glow { transition: background-color .2s; } }
+/* kept as a hook on the activity bar and the side panel; they are flat surfaces now */
+.panel-glow { background-image: none; }
 
-/* ---- Buttons: tonal (default), solid (the one main action of a dialog), ghost (secondary). Accent = brand scale. ---- */
+/* ---- Buttons: tonal (default, a neutral raised fill), solid (the one main action of a dialog, the accent), ghost
+   (secondary, a hairline), danger. ---- */
 @layer components {
   .btn {
-    --btn-fg: var(--color-brand-700);
+    --btn-fg: var(--color-gray-800);
     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid transparent;
+    height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid transparent;
     font-size: 13px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer;
-    transition: background-color .15s, border-color .15s, filter .15s, transform .05s, box-shadow .15s;
+    transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s;
   }
-  .btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--color-white), 0 0 0 4px color-mix(in srgb, var(--color-brand-500) 60%, transparent); }
-  .dark .btn:focus-visible { box-shadow: 0 0 0 2px var(--color-gray-900), 0 0 0 4px color-mix(in srgb, var(--color-brand-400) 60%, transparent); }
-  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--page), 0 0 0 4px color-mix(in srgb, var(--color-brand-500) 60%, transparent); }
   .btn:disabled { cursor: not-allowed; opacity: .5; }
-  .btn-tonal { color: var(--btn-fg); background: color-mix(in srgb, var(--color-brand-500) 13%, transparent); border-color: color-mix(in srgb, var(--color-brand-500) 32%, transparent); }
-  .dark .btn-tonal { --btn-fg: var(--color-brand-300); background: color-mix(in srgb, var(--color-brand-400) 15%, transparent); border-color: color-mix(in srgb, var(--color-brand-400) 34%, transparent); }
-  .btn-tonal:hover:not(:disabled) { background: color-mix(in srgb, var(--color-brand-500) 22%, transparent); filter: brightness(1.04); }
-  .dark .btn-tonal:hover:not(:disabled) { background: color-mix(in srgb, var(--color-brand-400) 25%, transparent); }
-  .btn-solid { color: #fff; background: linear-gradient(to bottom, var(--color-brand-500), var(--color-brand-600)); border-color: var(--color-brand-700); box-shadow: inset 0 1px 0 rgb(255 255 255 / .22); }
-  .dark .btn-solid { color: var(--color-gray-950); background: linear-gradient(to bottom, var(--color-brand-300), var(--color-brand-400)); border-color: var(--color-brand-500); box-shadow: inset 0 1px 0 rgb(255 255 255 / .35); }
-  .btn-solid:hover:not(:disabled) { filter: brightness(1.06); }
-  .btn-danger { color: #fff; background: linear-gradient(to bottom, var(--color-error-500), var(--color-error-600)); border-color: var(--color-error-700); box-shadow: inset 0 1px 0 rgb(255 255 255 / .2); }
-  .dark .btn-danger { background: linear-gradient(to bottom, var(--color-error-400), var(--color-error-500)); border-color: var(--color-error-600); }
-  .btn-danger:hover:not(:disabled) { filter: brightness(1.07); }
-  .btn-danger:focus-visible { box-shadow: 0 0 0 2px var(--color-white), 0 0 0 4px color-mix(in srgb, var(--color-error-500) 60%, transparent); }
-  .dark .btn-danger:focus-visible { box-shadow: 0 0 0 2px var(--color-gray-900), 0 0 0 4px color-mix(in srgb, var(--color-error-400) 60%, transparent); }
+  .btn-tonal { color: var(--btn-fg); background: rgb(20 24 31 / .05); border-color: rgb(20 24 31 / .08); }
+  .dark .btn-tonal { --btn-fg: var(--color-gray-100); background: rgb(255 255 255 / .06); border-color: rgb(255 255 255 / .07); }
+  .btn-tonal:hover:not(:disabled) { background: rgb(20 24 31 / .08); }
+  .dark .btn-tonal:hover:not(:disabled) { background: rgb(255 255 255 / .1); }
+  .btn-solid { color: #fff; background: var(--color-brand-600); border-color: var(--color-brand-600); }
+  .dark .btn-solid { color: #fff; background: var(--color-brand-500); border-color: var(--color-brand-500); }
+  .btn-solid:hover:not(:disabled) { background: var(--color-brand-700); border-color: var(--color-brand-700); }
+  .dark .btn-solid:hover:not(:disabled) { background: var(--color-brand-400); border-color: var(--color-brand-400); color: var(--color-gray-950); }
+  .btn-danger { color: #fff; background: var(--color-error-600); border-color: var(--color-error-600); }
+  .dark .btn-danger { background: var(--color-error-500); border-color: var(--color-error-500); }
+  .btn-danger:hover:not(:disabled) { filter: brightness(1.08); }
+  .btn-danger:focus-visible { box-shadow: 0 0 0 2px var(--page), 0 0 0 4px color-mix(in srgb, var(--color-error-500) 60%, transparent); }
   .btn-ghost { color: var(--color-gray-700); background: transparent; border-color: var(--color-line, var(--color-gray-200)); }
   .dark .btn-ghost { color: var(--color-gray-200); }
-  .btn-ghost:hover:not(:disabled) { background: color-mix(in srgb, currentColor 7%, transparent); }
+  .btn-ghost:hover:not(:disabled) { background: var(--hover); }
+}
+
+/* Form fields app-wide: a quiet filled surface, a hairline, the accent ring on focus. Only fields without their own
+   background class pick up the fill. */
+@layer base {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]), select, textarea { border-radius: 8px; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: color-mix(in srgb, var(--color-brand-500) 60%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand-500) 15%, transparent); }
+  select option { background: var(--pop); color: inherit; }
 }
 
 /* Scrollbars app-wide: thin and quiet like VS Code (no track, no arrows, a soft rounded thumb that brightens on hover).

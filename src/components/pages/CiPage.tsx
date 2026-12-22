@@ -26,7 +26,7 @@ function Spark({ data, labels, color, name }: { data: number[]; labels: string[]
   const option: EChartsCoreOption = {
     animation: false,
     grid: { left: 8, right: 8, top: 12, bottom: 22 },
-    tooltip: { trigger: "axis", confine: true, backgroundColor: "#0a1a2f", borderColor: "rgba(56,189,248,0.4)", textStyle: { color: "#e2f3ff", fontSize: 12 } },
+    tooltip: { trigger: "axis", confine: true, backgroundColor: "#1a1c22", borderColor: "rgba(150,160,175,0.3)", textStyle: { color: "#e9ebee", fontSize: 12 } },
     xAxis: { type: "category", data: labels, boundaryGap: false, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: AXIS, fontSize: 10, interval: Math.max(0, Math.floor(labels.length / 6) - 1) } },
     yAxis: { type: "value", show: false, min: 0 },
     series: [{ name, type: "line", data, smooth: true, showSymbol: false, lineStyle: { color, width: 2, shadowColor: color, shadowBlur: 8 }, areaStyle: { color: { type: "linear", x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: color + "66" }, { offset: 1, color: color + "00" }] } } }],
@@ -96,7 +96,7 @@ function Charts() {
       <Card>
         <CardHead title="Jobs per hour" desc="Started in the last 24 h, whole org" />
         <div className="px-3 pb-2.5">
-          {hours ? <Spark data={hours.bins} labels={hours.labels} color="#22d3ee" name="jobs per hour" /> : <Hourglass label="Reading the last 24 h" />}
+          {hours ? <Spark data={hours.bins} labels={hours.labels} color="#6aa4d0" name="jobs per hour" /> : <Hourglass label="Reading the last 24 h" />}
         </div>
       </Card>
       <Card>

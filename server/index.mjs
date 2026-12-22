@@ -25,6 +25,7 @@
 //   POST /api/agents/:id/focus  bring the window that runs the agent's Claude Code session forward (best effort, read-only toward processes; server/focus.mjs)
 //   GET  /api/agents/:id/transcript[?after=|before=<byte>]  the agent's steps for its live view in lanedeck (local-only; server/transcript.mjs)
 //   POST /api/agents/hidden  { action: hide|unhide|unhideAll, ids } -> the hidden list in <config folder>/hidden-agents.json (local-only, CSRF; Claude Code files untouched)
+//   GET/POST /api/agents/removed  { action: remove|restore, id, name? } -> sessions removed from lanedeck, <config folder>/removed-sessions.json (local-only, CSRF; transcripts untouched)
 //   GET /api/machine       per-project counters for the machine overview + the shared GitHub budget (ETag; pushed as m.machine)
 //   GET /api/skills        the plugin skills (plugin/skills/*/SKILL.md: name, description, body), read on every call; ETag
 //   GET /api/ci/*          the CI runners panel (server/ci/http.mjs): read-only, same process and port
@@ -47,6 +48,12 @@
 //   GET /api/p/:p/code/{tree,files,file}, POST /api/p/:p/code/save   LD Code, the project folder in an editor (server/code/code.mjs): every route
 //                          local-only (the Settings guard; no remote listing or reading, even with the token); the save also needs the CSRF
 //                          token, refuses a file changed on disk and runs nothing
+//   GET /api/p/:p/session/checks?sid=, POST /api/p/:p/session/open   "New session" (server/session/newsession.mjs): the checks of a main
+//                          session (reports only) and the launch of the next one in the project folder; local-only, the POST with the CSRF token
+//   GET/POST /api/p/:p/session/start, GET /api/p/:p/session/links   the one-click "New session" (server/session/oneclick.mjs): checks,
+//                          fixes, the handoff, the next session with its first message, and the old -> new links; same guards
+//   POST /api/p/:p/session/reopen, POST /api/p/:p/session/cli   open the made session in Desktop again; ask `claude auth status`
+//                          again (the sign-in state is also the sticky live topic `cli.auth`, server/session/cli-auth.mjs)
 import { createServer } from "node:http";
 import { execFile } from "node:child_process";
 import { dirname, join } from "node:path";
@@ -158,6 +165,16 @@ telegram = createTelegram({
   tools: projectTools, agent: { tokens: mcpTokens, mcpUrl: `http://${mcpHost}:${PORT}/api/mcp/call`, configDir: dirname(configPath()) },
 });
 inbox.onSnapshot((pid, s) => telegram.onSnapshot(pid, s));
+{
+  // Session context (server/context.mjs): a main session that got big tells the project's Telegram chat, once per level. The
+  // machine-wide list is read while a page is open; with a paired bot it is also read once a minute when no page is.
+  const { createContextAlerts } = await import("./context.mjs");
+  const ctxAlerts = createContextAlerts({ send: (pid, s, level) => telegram.sendContext(pid, s, level) });
+  inbox.onAllAgents((all) => { if (getConfig().context.enabled) void ctxAlerts.check(all.sessions); });
+  setInterval(() => {
+    if (getConfig().context.enabled && getConfig().projects.some((p) => p.telegram?.token)) inbox.allAgents().catch(() => {});
+  }, 60e3).unref?.();
+}
 const startTelegram = () => { telegram.sync(); for (const p of getConfig().projects) if (p.telegram?.token) inbox.getInbox(p.id)?.refresh(); }; // a connected project is read even when no page shows it
 startTelegram();
 /** The project's git or settings said something new: rebuild the instances that copied the repo / default branch / folders (#106). */
@@ -168,7 +185,7 @@ const reconcileProjects = () => { inbox.reconcileInstances(); prs.reconcile(); }
   // A remote added (or origin/HEAD changed) in a project folder is noticed by a stat of three files; the instances are checked every 15 s.
   setInterval(() => { try { reconcileProjects(); } catch (e) { console.error("reconcile", e.message); } }, 15000).unref?.();
 }
-const settings = createSettings({ port: PORT, broadcast: inbox.sendEvent, refresh: (id) => inbox.getInbox(id)?.refresh(), reloaded: () => { reconcileProjects(); notifyPush.push(); startTelegram(); }, telegram: createTelegramHttp({ service: telegram }) });
+const settings = createSettings({ port: PORT, broadcast: inbox.sendEvent, refresh: (id) => inbox.getInbox(id)?.refresh(), reloaded: () => { reconcileProjects(); notifyPush.push(); startTelegram(); void cliAuth.refresh(); /* the claude path may have changed */ }, telegram: createTelegramHttp({ service: telegram }) });
 /** The overview's per-project counters and the GitHub budget (GET /api/machine, topic `machine`): only what the overview and
  *  Settings read (the project's name and default branch come from the config the page already has). */
 function machineCounters() {
@@ -217,6 +234,12 @@ const gitActions = createGitActions({ projectOf: projectById, invalidate: (pid) 
 const archiveApi = createArchiveApi({ inbox: (id) => inbox.getInbox(id) });
 const { createCode } = await import("./code/code.mjs");
 const code = createCode({ projectOf: projectById, writeGuard: settings.writeGuard, isLocal: settings.isLocal });
+const { createNewSession, findClaude } = await import("./session/newsession.mjs");
+// the claude CLI's sign-in state: asked at start and every few minutes, pushed to every page as the sticky `cli.auth` topic
+const { createCliAuth } = await import("./session/cli-auth.mjs");
+const cliAuth = createCliAuth({ claude: () => findClaude(), onChange: (v) => inbox.publish("cli.auth", v) });
+cliAuth.start();
+const newSession = createNewSession({ sessionsOf: async (pid) => ((await inbox.allAgents()).sessions ?? []).filter((s) => s.project === pid), isLocal: settings.isLocal, writeGuard: settings.writeGuard, cliAuth });
 const json = (res, body) => {
   res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
   res.end(JSON.stringify(body));
@@ -250,6 +273,8 @@ const server = createServer(async (req, res) => {
     if (url.pathname.startsWith("/api/git/") && (await gitApi.handle(req, res, url, pid))) return;
     if (url.pathname.startsWith("/api/archive") && (await archiveApi.handle(req, res, url, pid))) return;
     if (url.pathname.startsWith("/api/code/") && (await code.handle(req, res, url, pid))) return;
+    // only through the explicit /api/p/<id>/session/... form, never the first-project alias
+    if (url0.pathname.startsWith("/api/p/") && url.pathname.startsWith("/api/session/") && (await newSession.handle(req, res, url, pid))) return;
     if (url.pathname.startsWith("/api/issues") && (await issues.handle(req, res, url, pid))) return;
     if (url0.pathname.startsWith("/api/p/") && url.pathname.startsWith("/api/projects") && (await ghProjects.handle(req, res, url, pid))) return;
     if (url.pathname === "/api/mine" && (await mine.handle(req, res, url, pid))) return;
@@ -257,9 +282,9 @@ const server = createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/api/agents") {
       const all = await inbox.allAgents();
       if (url.searchParams.get("full") === "1") return json(res, all);
-      return void sendJsonTagged(req, res, { agents: all.agents.map((a) => leanAgent(a)), projects: all.projects, hidden: all.hidden, windowHours: all.windowHours });
+      return void sendJsonTagged(req, res, { agents: [...all.agents, ...(all.sessions ?? [])].map((a) => leanAgent(a)), projects: all.projects, hidden: all.hidden, windowHours: all.windowHours });
     }
-    if (req.method === "GET" && /^\/api\/agents\/[\w-]{1,80}$/.test(url.pathname) && url.pathname !== "/api/agents/hidden") {
+    if (req.method === "GET" && /^\/api\/agents\/[\w-]{1,80}$/.test(url.pathname) && url.pathname !== "/api/agents/hidden" && url.pathname !== "/api/agents/removed") {
       const id = url.pathname.slice("/api/agents/".length);
       const a = (await inbox.allAgents()).agents.find((x) => x.id === id);
       return a ? void sendJsonTagged(req, res, { agent: { ...inbox.wireAgent(a), project: a.project, dir: a.dir } }) : notFound(res, "unknown agent");
@@ -268,8 +293,8 @@ const server = createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/api/skills") return void sendJsonTagged(req, res, { skills: await listSkills() });
     if (req.method === "GET" && url.pathname === "/api/machine") return void sendJsonTagged(req, res, machineCounters());
     if (url.pathname === "/api/load" && ((await remote.handle(req, res, url)) || (await load.handle(req, res, url)))) return;
-    if ((url.pathname === "/api/settings" || url.pathname === "/api/settings/token" || url.pathname === "/api/settings/csrf" || url.pathname === "/api/devices" || url.pathname.startsWith("/api/devices/") || url.pathname === "/api/projects/detect" || url.pathname === "/api/agents/hidden" || /^\/api\/agents\/[\w-]+\/(?:focus|transcript)$/.test(url.pathname) || url.pathname.startsWith("/api/telegram")) && (await settings.handle(req, res, url))) {
-      if (url.pathname === "/api/agents/hidden") void machineLive.poke(); // the pages see the new hidden list at once
+    if ((url.pathname === "/api/settings" || url.pathname === "/api/settings/token" || url.pathname === "/api/settings/csrf" || url.pathname === "/api/devices" || url.pathname.startsWith("/api/devices/") || url.pathname === "/api/projects/detect" || url.pathname === "/api/agents/hidden" || url.pathname === "/api/agents/removed" || /^\/api\/agents\/[\w-]+\/(?:focus|transcript)$/.test(url.pathname) || url.pathname.startsWith("/api/telegram")) && (await settings.handle(req, res, url))) {
+      if ((url.pathname === "/api/agents/hidden" || url.pathname === "/api/agents/removed") && req.method === "POST") void machineLive.poke(); // the pages see the change at once
       return;
     }
     // setup writes into a project: only through the explicit /api/p/<id>/setup form, never the first-project alias

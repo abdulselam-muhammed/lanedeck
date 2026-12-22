@@ -35,7 +35,10 @@ test("leanAgent: only the list's fields; the heavy detail stays out", () => {
   const a = leanAgent(agent("a1"));
   assert.deepEqual(Object.keys(a).sort(), [...BOARD_FIELDS].sort());
   assert.deepEqual(a.progress, { pct: 40, source: "plan" });
-  for (const k of ["recent", "commits", "session", "type", "lastHandbackAt"]) assert.equal(k in a, false, k);
+  for (const k of ["recent", "commits", "type", "lastHandbackAt"]) assert.equal(k in a, false, k);
+  // the main session a subagent belongs to rides the board list (the table nests it under that session); a session has none
+  assert.equal(leanAgent({ ...agent("a3"), session: "s-1" }).session, "s-1");
+  assert.equal(leanAgent({ id: "s-1", kind: "session", session: "x" }).session, null);
   const m = leanAgent(agent("a1"), MIN_FIELDS);
   assert.deepEqual(Object.keys(m).sort(), [...MIN_FIELDS].sort());
   assert.equal(leanAgent(agent("a2", { progress: { pct: 0, source: "none" } })).progress, null);
@@ -160,4 +163,19 @@ test("hub: a transcript topic follows the file (local only); the subscribe call;
 
 test("project channel: a known agent goes out as only its changed fields; a field that is gone is null", () => {
   assert.deepEqual(changedFields({ id: "a1", step: "a", lastAt: 1, x: 1 }, { id: "a1", step: "b", lastAt: 1 }), { id: "a1", step: "b", x: null });
+});
+
+test("hub: the main sessions ride the same list, with their context at every level; a context change is a patch", async () => {
+  const ctx = (tokens) => ({ tokens, limit: 967000, pct: Math.round((tokens / 967000) * 1000) / 1000, level: "info", ttlMs: 3600000, lastAt: 1500, coldCache: false, model: "model-a" });
+  let sessions = [{ id: "aaaaaaaa-0000-0000-0000-000000000001", kind: "session", name: "Demo work", project: "demo-app", state: "idle", lastAt: 2000, startedAt: 1000, bornAt: 1000, model: "model-a", context: ctx(250000) }];
+  const hub = createMachineLive({ agents: async () => ({ agents: [agent("a1")], sessions, hidden: [], projects: ["demo-app"], windowHours: 48 }), everyMs: 1e9 });
+  const min = fakeRes();
+  await hub.attach(req(), min, url());
+  const snap = min.events("m.agents")[0];
+  const s = snap.agents.find((x) => x.kind === "session");
+  assert.equal(s.context.tokens, 250000);
+  assert.equal(snap.agents.find((x) => x.id === "a1").kind, null);
+  sessions = [{ ...sessions[0], context: ctx(260000) }];
+  await hub.tick();
+  assert.deepEqual(min.events("m.agents")[1].changed, [{ id: sessions[0].id, context: ctx(260000) }]);
 });

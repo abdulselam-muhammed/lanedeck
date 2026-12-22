@@ -2,7 +2,8 @@
 // long-polling loop per connected project. Nothing here talks to any host but api.telegram.org (server/telegram/api.mjs).
 //   * pairing: the first private chat that sends "/start <one-time code>" is bound to the project; every other chat is ignored;
 //   * the bot is quiet (#104): it never announces "agent done", "PR ready" or "CI failed" (those stay in lanedeck). It sends answers to
-//     what the owner asks, follow-ups about it (server/telegram/chat.mjs), and a QUESTION that waits for him;
+//     what the owner asks, follow-ups about it (server/telegram/chat.mjs), a QUESTION that waits for him, and a main session that
+//     got big (once per level, while it is idle: server/context.mjs) so a handoff is written before auto-compaction;
 //   * a question goes out with its options as buttons; a button (or a reply to the message) writes the answer into the inbox
 //     file through server/telegram/answer.mjs, exactly the "**Answer:**" line a human would type;
 //   * /questions, /agents, /status, /prs are answered by lanedeck itself, from the same data the lanedeck MCP tools read
@@ -21,6 +22,7 @@ import { FAST_COMMANDS, MENU_COMMANDS, parseCommand } from "./chat-logic.mjs";
 import { agentsText, menuOf, prsText, questionsHead, QUESTIONS_SHOWN, statusText } from "./fastpath.mjs";
 import { createProjectTools } from "../mcp/tools.mjs";
 import { REACT, startAck, TYPING_MS } from "./ack.mjs";
+import { shortTokens } from "../context-logic.mjs";
 import { answeredText, classifyUpdate, decodeCb, formatMessage, msgText, newPairCode, openQuestions, pairLink, pairingOk, PAIR_TTL_MS } from "./logic.mjs";
 
 const KEEP_Q = 100; // question messages remembered (for free-text replies)
@@ -263,10 +265,18 @@ export function createTelegram({ stateFile, getConfig, inboxOf, fetchImpl = glob
     const m = formatMessage("test", { project: p?.name ?? pid, pid }, lang());
     await api.sendMessage(s.chatId, m.text, null);
   }
+  /** A main session of the project got big (server/context.mjs decides when): one message to the paired chat. Resolves true when sent. */
+  async function sendContext(pid, session, level) {
+    if (!tokenOf(pid) || ps(pid).chatId == null) return false;
+    const c = session?.context;
+    if (!c) return false;
+    const m = await send(pid, "context", { name: session.name ?? session.id, level, size: shortTokens(c.tokens), limit: c.limit ? shortTokens(c.limit) : "" });
+    return !!m;
+  }
   function stop() { chat.stop(); for (const ctl of loops.values()) { ctl.stopped = true; ctl.abort.abort(); } loops.clear(); saveNow(); }
 
   /** The page's "Reset assistant": the next free message starts a new bot-agent session. */
   function resetAgent(pid) { chat.resetAgent(pid); saveNow(); }
 
-  return { sync, status, check, attach, detach, newCode, sendTest, onSnapshot, pollOnce, handleUpdate, stop, resetAgent, loops: () => [...loops.keys()], chat };
+  return { sync, status, check, attach, detach, newCode, sendTest, sendContext, onSnapshot, pollOnce, handleUpdate, stop, resetAgent, loops: () => [...loops.keys()], chat };
 }

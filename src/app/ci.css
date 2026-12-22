@@ -1,19 +1,18 @@
-/* /ci extras. The control-room look itself (navy glass, cyan hairlines, grid, glow) now comes from the shared
-   tokens in globals.css / widgets.css; this file only adds what is specific to the runners page. */
+/* /ci extras. The look itself comes from the shared tokens in globals.css / widgets.css; this file only adds what is
+   specific to the runners page. */
 .ci-room { --st-run: #f59e0b; --st-you: #f59e0b; }  /* busy / queued read as amber on this page */
 .dark .ci-room { --st-run: #fbbf24; --st-you: #fbbf24; --st-done: #2dd4bf; }
-.ci-room section svg.ic { color: var(--accent); }
+.ci-room section svg.ic { color: var(--text-3); }
 .ci-room li { border-color: var(--line); }
-.ci-room li:hover { box-shadow: inset 2px 0 0 var(--accent), 0 1px 0 var(--glow); }
-.dark .ci-room pre { background: rgba(3, 9, 20, 0.7) !important; border-color: rgba(56, 189, 248, 0.2) !important; color: #cfe6f5; }
-.ci-room [role="tab"][aria-selected="true"] { box-shadow: 0 0 14px var(--glow); }
+.ci-room li:hover { background: var(--hover); }
+.dark .ci-room pre { background: var(--surface-1) !important; border-color: var(--line) !important; color: var(--text-1); }
 .ci-room select { background: var(--card); }
-.ci-room option { background: #0a1a2f; color: #e2f3ff; }
+.ci-room option { background: var(--pop); color: inherit; }
 
-/* runner cards: a ring in the state hue, a soft pulse while busy */
-.ci-card-busy { border-color: rgba(245, 158, 11, 0.6) !important; box-shadow: 0 0 18px rgba(245, 158, 11, 0.14), inset 0 0 0 1px rgba(245, 158, 11, 0.1); animation: ci-pulse 2.4s ease-in-out infinite; }
-.ci-card-idle { border-color: rgba(20, 184, 166, 0.45) !important; box-shadow: 0 0 14px rgba(20, 184, 166, 0.1); }
-@keyframes ci-pulse { 50% { box-shadow: 0 0 26px rgba(245, 158, 11, 0.3), inset 0 0 0 1px rgba(245, 158, 11, 0.2); } }
+/* runner cards: a hairline in the state hue, a soft breathing edge while busy */
+.ci-card-busy { border-color: rgba(245, 158, 11, 0.45); animation: ci-pulse 2.4s ease-in-out infinite; }
+.ci-card-idle { border-color: rgba(20, 184, 166, 0.35); }
+@keyframes ci-pulse { 50% { border-color: rgba(245, 158, 11, 0.75); } }
 .ci-ring { position: relative; display: inline-flex; height: 14px; width: 14px; align-items: center; justify-content: center; }
 .ci-ring::after { content: ""; position: absolute; inset: -4px; border-radius: 999px; border: 1.5px solid currentColor; opacity: 0.5; }
 .ci-ring.on::after { animation: ci-ring 2s ease-out infinite; }

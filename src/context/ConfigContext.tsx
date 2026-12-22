@@ -16,6 +16,7 @@ const FALLBACK: PublicConfig = {
   machine: { wslDistro: null, ciContainer: null, localLabel: "This PC (WSL)" },
   ui: { lang: "en", dir: "ltr", title: "lanedeck", brand: null, runnerPrefix: null },
   agents: { windowHours: 48 },
+  context: { enabled: true, levels: { info: 200000, recommend: 350000, warn: 500000 }, criticalPct: 85, newSession: "desktop" },
   profile: null,
 };
 const Ctx = createContext<PublicConfig>(FALLBACK);

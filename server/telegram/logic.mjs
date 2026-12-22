@@ -82,7 +82,10 @@ function openLine(lang, path, base) {
   return `<a href="${escapeHtml(base.replace(/\/+$/, "") + path)}">${escapeHtml(tx(lang, "open", { path }))}</a>`;
 }
 
-/** A message of the bridge: { text (HTML), keyboard }. kind: paired | test | question (the bot never sends "done", "PR ready" or "CI failed": those stay in lanedeck, #104). */
+/**
+ * A message of the bridge: { text (HTML), keyboard }. kind: paired | test | question | context (a main session got big: d.name,
+ * d.level, d.size, d.limit). The bot never sends "done", "PR ready" or "CI failed": those stay in lanedeck (#104).
+ */
 export function formatMessage(kind, d, lang, base = null) {
   const proj = escapeHtml(clip(d.project, 60));
   switch (kind) {
@@ -100,6 +103,10 @@ export function formatMessage(kind, d, lang, base = null) {
         openLine(lang, `/p/${d.pid}/questions`, base),
       ].join("\n"));
       return { text, keyboard: keyboardOf(q) };
+    }
+    case "context": {
+      const head = d.level === "critical" ? tx(lang, "ctxCritical", { name: clip(d.name, 80), size: d.size, limit: d.limit }) : tx(lang, "ctxBig", { name: clip(d.name, 80), size: d.size });
+      return { text: cut([`<b>${proj}</b> · ${escapeHtml(head)}`, escapeHtml(tx(lang, "ctxHint")), openLine(lang, "/agents", base)].join("\n")), keyboard: null };
     }
     default: throw new Error(`unknown message kind ${kind}`);
   }

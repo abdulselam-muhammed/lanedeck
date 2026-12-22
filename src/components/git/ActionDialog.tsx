@@ -122,14 +122,14 @@ export function ActionDialog({ pid, token, spec, onClose, onDone, onChanged }: {
   const danger = spec.tone === "danger";
   return (
     <div className="fixed inset-y-0 start-0 z-99999 flex w-screen max-w-full items-center justify-center overflow-x-hidden overflow-y-auto p-4">
-      <div className="fixed inset-0 bg-gray-950/50 backdrop-blur-[6px]" onClick={() => !running && onClose()} aria-hidden="true" />
+      <div className="toast-in fixed inset-0 bg-black/45 backdrop-blur-[2px]" onClick={() => !running && onClose()} aria-hidden="true" />
       <div
         ref={ref}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
-        className={`relative grid w-full max-w-[min(480px,calc(100vw-2rem))] gap-4 rounded-2xl border bg-[var(--pop)] p-5 shadow-[0_0_44px_var(--glow),0_18px_48px_rgb(0_0_0/.28)] sm:p-6 ${danger ? "border-error-500/40" : "border-line"}`}
+        className={`relative grid w-full max-w-[min(480px,calc(100vw-2rem))] gap-4 toast-in rounded-2xl border bg-[var(--pop)] p-5 shadow-[var(--shadow-modal)] sm:p-6 ${danger ? "border-error-500/40" : "border-line"}`}
       >
         <div className="flex items-start gap-3.5">
           <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${danger ? "bg-error-500/15 text-error-600 dark:text-error-400" : "bg-strip text-brand-600 dark:text-brand-300"}`}>

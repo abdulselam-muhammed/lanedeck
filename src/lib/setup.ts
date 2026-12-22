@@ -5,7 +5,7 @@ import { t } from "../../server/i18n/index.mjs";
 export type SetupStatus = {
   exists: boolean;
   files: { protocol: boolean; setup: boolean };
-  gitignore: { exists: boolean; hasLine: boolean; line: string };
+  gitignore: { exists: boolean; hasLine: boolean; line: string; handoff?: { line: string; hasLine: boolean } | null };
   instructions: { name: string; exists: boolean; hasBlock: boolean }[];
   block: string;
   prompts: { plugin: string; any: string };

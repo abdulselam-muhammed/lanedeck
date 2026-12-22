@@ -1,5 +1,5 @@
 // "Set up lanedeck in this project": the only code that WRITES into a project repo. Everything it may write is listed here:
-//   .lanedeck/PROTOCOL.md, .lanedeck/inbox/00-setup.md, one line in .gitignore, the marker block in AGENTS.md / CLAUDE.md,
+//   .lanedeck/PROTOCOL.md, .lanedeck/inbox/00-setup.md, up to two lines in .gitignore (inbox/, and handoff.md unless the project's handoffInGit is true), the marker block in AGENTS.md / CLAUDE.md, a new CLAUDE.md holding only `@AGENTS.md` (the New session run),
 // and the move of the finished 00-setup.md into inbox/_archive/. Nothing is ever overwritten; every path is built from a fixed
 // name under the project's repoPath (taken from the config, never from the request). The folder itself is untrusted (a cloned
 // repo can ship symlinks and junctions): every read and write goes through server/safepath.mjs, which refuses a symlinked
@@ -14,6 +14,7 @@ import { defaultContentLanguages } from "./i18n/content.mjs";
 
 const TEMPLATES = path.join(ROOT, "templates");
 export const IGNORE_LINE = `${PROTOCOL_DIR}/inbox/`;
+export const HANDOFF_IGNORE_LINE = `${PROTOCOL_DIR}/handoff.md`;
 export const BLOCK_START = "<!-- lanedeck:start -->";
 export const BLOCK_END = "<!-- lanedeck:end -->";
 export const INSTRUCTION_FILES = ["AGENTS.md", "CLAUDE.md"];
@@ -37,12 +38,13 @@ function repoRoot(repoPath) {
   if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) throw Object.assign(new Error("the project folder does not exist"), { status: 400 });
   return realRoot(root);
 }
-const IGNORE_FORMS = [IGNORE_LINE, IGNORE_LINE.replace(/\/$/, "")].flatMap((l) => [l, "/" + l]);
-const hasIgnoreLine = (text) => text.split(/\r?\n/).some((l) => IGNORE_FORMS.includes(l.trim()));
+const formsOf = (line) => [line, line.replace(/\/$/, "")].flatMap((l) => [l, "/" + l]);
+const hasLine = (text, line) => { const forms = formsOf(line); return text.split(/\r?\n/).some((l) => forms.includes(l.trim())); };
+const hasIgnoreLine = (text) => hasLine(text, IGNORE_LINE);
 const notPlain = (name) => Object.assign(new Error(`${name} is not a regular file`), { status: 400 });
 
 /** What setup would do, without writing anything. A symlinked target is reported (`symlink` / `unsafe`) and never read. */
-export function setupStatus(repoPath, lang, languages = null) {
+export function setupStatus(repoPath, lang, languages = null, { handoffInGit = false } = {}) {
   const root = repoRoot(repoPath);
   const at = (...rel) => { const why = unsafeReason(root, rel); return { p: why ? null : safePath(root, rel), why }; };
   const has = (x) => !!x.p && exists(x.p);
@@ -56,11 +58,12 @@ export function setupStatus(repoPath, lang, languages = null) {
       protocol: has(at(PROTOCOL_DIR, "PROTOCOL.md")),
       setup: has(at(PROTOCOL_DIR, "inbox", "00-setup.md")) || has(at(PROTOCOL_DIR, "inbox", "_archive", "00-setup.md")),
     },
-    gitignore: { exists: giText != null, hasLine: giText != null && hasIgnoreLine(giText), line: IGNORE_LINE, symlink: !!gi.why },
+    gitignore: { exists: giText != null, hasLine: giText != null && hasIgnoreLine(giText), line: IGNORE_LINE, symlink: !!gi.why, handoff: handoffInGit ? null : { line: HANDOFF_IGNORE_LINE, hasLine: giText != null && hasLine(giText, HANDOFF_IGNORE_LINE) } },
     instructions: INSTRUCTION_FILES.map((name) => {
       const x = at(name);
       const t = x.p ? readPlain(x.p) : null;
-      return { name, exists: t != null, hasBlock: t != null && t.includes(BLOCK_START), symlink: !!x.why };
+      // importsAgents: a CLAUDE.md line `@AGENTS.md` (Claude Code's import), so AGENTS.md's block counts for it
+      return { name, exists: t != null, hasBlock: t != null && t.includes(BLOCK_START), importsAgents: t != null && /^[ \t]*@(\.\/)?AGENTS\.md[ \t]*$/m.test(t), symlink: !!x.why };
     }),
     block: instructionBlock(),
     prompts: { plugin: pluginPrompt, any: anyPrompt(lang, languages) },
@@ -68,7 +71,7 @@ export function setupStatus(repoPath, lang, languages = null) {
 }
 
 /** Write the starting files. Idempotent: an existing file is reported, never replaced. Refuses a symlink or junction anywhere on the way. */
-export function doSetup(repoPath, lang, { gitignore = true, languages = null } = {}) {
+export function doSetup(repoPath, lang, { gitignore = true, languages = null, handoffInGit = false } = {}) {
   const root = repoRoot(repoPath);
   const created = [], existed = [];
   mkdirSafe(root, [PROTOCOL_DIR, "inbox"]);
@@ -86,18 +89,23 @@ export function doSetup(repoPath, lang, { gitignore = true, languages = null } =
   let ignore = "skipped";
   if (gitignore) {
     const gi = safePath(root, [".gitignore"]);
-    if (!exists(gi)) { createPlain(gi, IGNORE_LINE + "\n"); ignore = "added"; }
+    const wanted = handoffInGit ? [IGNORE_LINE] : [IGNORE_LINE, HANDOFF_IGNORE_LINE]; // the handoff stays local unless the project opts in
+    if (!exists(gi)) { createPlain(gi, wanted.join("\n") + "\n"); ignore = "added"; }
     else {
       const text = readPlain(gi);
       if (text == null) throw notPlain(".gitignore");
-      if (hasIgnoreLine(text)) ignore = "present";
-      else { appendPlain(gi, (text && !text.endsWith("\n") ? "\n" : "") + IGNORE_LINE + "\n"); ignore = "added"; }
+      const missing = wanted.filter((l) => !hasLine(text, l));
+      if (!missing.length) ignore = "present";
+      else { appendPlain(gi, (text && !text.endsWith("\n") ? "\n" : "") + missing.join("\n") + "\n"); ignore = "added"; }
     }
   }
   return { created, existed, gitignore: ignore };
 }
 
-/** Append the marker block to the chosen files (AGENTS.md / CLAUDE.md). A file that already has it is left alone. */
+/**
+ * Append the marker block to the chosen files (AGENTS.md / CLAUDE.md). A file that already has it is left alone. A missing file is
+ * created only when `create` names it: true means AGENTS.md (the Setup page), or a file name ("CLAUDE.md": the New session run).
+ */
 export function addInstructions(repoPath, files, { create = false } = {}) {
   const root = repoRoot(repoPath);
   const block = instructionBlock();
@@ -111,12 +119,26 @@ export function addInstructions(repoPath, files, { create = false } = {}) {
       if (t.includes(BLOCK_START)) { out.already.push(name); continue; }
       appendPlain(p, (t && !t.endsWith("\n") ? "\n" : "") + (t ? "\n" : "") + block);
       out.written.push(name);
-    } else if (create && name === "AGENTS.md") {
+    } else if (create === true ? name === "AGENTS.md" : create === name) {
       createPlain(p, block);
       out.created.push(name);
     } else out.missing.push(name);
   }
   return out;
+}
+
+/** The one line of a CLAUDE.md that imports AGENTS.md (Claude Code's documented `@path` import). */
+export const AGENTS_IMPORT = "@AGENTS.md";
+/**
+ * Create a CLAUDE.md that only imports AGENTS.md, so Claude Code reads AGENTS.md even where it does not read it on its own (an
+ * older CLI, the AGENTS.md plugin turned off). Never touches an existing CLAUDE.md. -> true when it was created.
+ */
+export function addAgentsImport(repoPath) {
+  const root = repoRoot(repoPath);
+  const p = safePath(root, ["CLAUDE.md"]);
+  if (exists(p)) return false;
+  createPlain(p, AGENTS_IMPORT + "\n");
+  return true;
 }
 
 /** The `## Steps` checklist of a setup file: every step with its text and whether it is ticked. */

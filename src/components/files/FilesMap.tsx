@@ -260,8 +260,8 @@ export default function FilesMap({ pid }: { pid: string }) {
   const empty = !!tree && tree.nodes.length <= 1;
   const ready = !!data && size.w > 0 && size.h > 0 && !empty;
   // the chrome on the map: dark glass on the dark card, white glass on the light card
-  const ink = dark ? "border-white/15 bg-slate-900/80 text-white/90 hover:bg-slate-800" : "border-gray-300 bg-white/90 text-gray-800 hover:bg-gray-100";
-  const pill = dark ? "bg-slate-900/80 text-white/80" : "bg-white/90 text-gray-700";
+  const ink = dark ? "border-white/10 bg-[#1a1c22]/90 text-white/90 hover:bg-[#23262c]" : "border-gray-300 bg-white/90 text-gray-800 hover:bg-gray-100";
+  const pill = dark ? "bg-[#1a1c22]/90 text-white/80" : "bg-white/90 text-gray-700";
   const muted = dark ? "text-white/70" : "text-gray-600";
   const chip = `inline-flex h-8 items-center gap-1.5 rounded-md border px-2 text-theme-xs font-medium backdrop-blur ${ink}`;
   const sq = `grid h-8 w-8 place-items-center rounded-md border backdrop-blur ${ink}`;
@@ -310,7 +310,7 @@ export default function FilesMap({ pid }: { pid: string }) {
             }}
             placeholder={t("fmap.search")}
             aria-label={t("fmap.search")}
-            className={`h-8 w-full rounded-md border ps-8 pe-2 text-theme-xs outline-none backdrop-blur ${dark ? "border-white/15 bg-slate-900/80 text-white placeholder:text-white/50 focus:border-white/40" : "border-gray-300 bg-white/90 text-gray-900 placeholder:text-gray-500 focus:border-gray-500"}`}
+            className={`h-8 w-full rounded-md border ps-8 pe-2 text-theme-xs outline-none backdrop-blur ${dark ? "border-white/10 bg-[#1a1c22]/90 text-white placeholder:text-white/50 focus:border-white/40" : "border-gray-300 bg-white/90 text-gray-900 placeholder:text-gray-500 focus:border-gray-500"}`}
           />
         </div>
         {matchSet && (
@@ -385,7 +385,7 @@ export default function FilesMap({ pid }: { pid: string }) {
       )}
 
       {/* the key: what a dot and a line mean */}
-      <ul className={`pointer-events-none absolute bottom-2 start-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-1 text-[11px] ${dark ? "bg-slate-900/70 text-white/80" : "bg-white/85 text-gray-700"}`}>
+      <ul className={`pointer-events-none absolute bottom-2 start-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-1 text-[11px] ${dark ? "bg-[#1a1c22]/90 text-white/80" : "bg-white/85 text-gray-700"}`}>
         <li className="flex items-center gap-1.5">
           <span className={`inline-block h-2 w-2 rounded-full ring-2 ${dark ? "bg-white ring-white/20" : "bg-gray-800 ring-gray-400/40"}`} />
           {t("fmap.legend.folder")}

@@ -55,6 +55,22 @@ A GitHub row says what actually happened on the thread ("bob merged #12", "carol
 
 ![lanedeck Inbox](https://raw.githubusercontent.com/abdulselam-muhammed/lanedeck/main/docs/screenshots/inbox.png)
 
+## What's new in 0.2.7
+
+- **New look.** A calmer design across the app, a quieter shell and a faint circuit-trace background in light and dark.
+- **Session size.** Every main Claude Code session shows how big its context is and how close it is to automatic compaction, with warnings at 200K, 350K and 500K tokens, a banner when compaction is near, and an optional Telegram message.
+- **One-click New session.** "+ New session" on a big session's card asks only for a name. It checks the session, writes `.lanedeck/handoff.md` through a one-turn fork, scans it for secrets, adds the rules if they are missing, then starts the next session with a first message that reads the project and sums up where you are, and opens it where the old one ran (Claude Desktop or a terminal). It never commits or pushes. See [New session](#new-session).
+- **Plugin.** `/lanedeck:handoff` writes the handoff by hand, and a SessionStart hook shows it to the next session.
+- **Agents board.** Each main session sits on top with its agents below it as a tree. Sessions archived or deleted in Claude Desktop are left off (Show archived brings them back), and any session can be hidden or removed from lanedeck.
+- **claude CLI state** in the header: green when signed in, red with a short reason when not.
+- **Fix:** an agent's last activity comes from its transcript, not the file's time, so old agents no longer look active.
+
+| | |
+|---|---|
+| ![Agents board: each main session with its context gauge, its agents as a tree below](https://raw.githubusercontent.com/abdulselam-muhammed/lanedeck/main/docs/screenshots/session-tree.png) | ![The banner when compaction is near](https://raw.githubusercontent.com/abdulselam-muhammed/lanedeck/main/docs/screenshots/context-banner.png) |
+
+New session needs the claude CLI signed in with a Claude subscription. Opening the new session in Claude Desktop is tested on Windows; on macOS it is not tested yet.
+
 ## What's new in 0.2.6
 
 - **Work map in English.** The map runs from left to right in a left-to-right interface; in Arabic it still runs from right to left. Changing the direction or the language in Settings turns an open map round without a reload.
@@ -232,6 +248,35 @@ The human and the AI write these files; the dashboard reads them and, only after
 
   To try it without installing: `claude --plugin-dir ./plugin`. Details in [plugin/README.md](https://github.com/abdulselam-muhammed/lanedeck/blob/main/plugin/README.md).
 - **Any other AI** (Cursor, Codex, Gemini and so on): they cannot use the plugin. Open the project's setup task in the Inbox and press "Copy prompt (any AI)", then paste it into your AI. To make every session follow the protocol, press "Add lanedeck instructions to AGENTS.md / CLAUDE.md", which adds one marked block ([templates/AGENTS-block.md](https://github.com/abdulselam-muhammed/lanedeck/blob/main/templates/AGENTS-block.md)). Nothing is written into a project before you confirm.
+
+## New session
+
+When a main Claude Code session gets big, the "+ New session" button on its card on the Agents page starts the next one for you. It asks only for a name. Then it:
+
+1. writes `.lanedeck/handoff.md` through a one-turn fork of the session, and scans it for secrets;
+2. adds the lanedeck rules block to `CLAUDE.md` (or imports an existing `AGENTS.md` with `@AGENTS.md`);
+3. starts the new session with its first message;
+4. opens the session where the old one ran, and links the two.
+
+It never commits or pushes; it tells the new session what is not saved yet.
+
+![New session, finished: every step and the new session ready](https://raw.githubusercontent.com/abdulselam-muhammed/lanedeck/main/docs/screenshots/new-session-ready.png)
+
+What it needs:
+
+- **The `claude` CLI, signed in with a Claude subscription.** Run `claude`, then `/login`. The header shows a warning while it is missing or signed out, and Settings → Session context shows its state.
+- **Claude Desktop**, for sessions that run in Desktop (Windows, macOS). Without it, the new session is still created, and the dialog gives you `claude --resume <id>` to continue in a terminal. On Linux the new session always opens in a terminal.
+- **The lanedeck plugin** (see below), for `/lanedeck:handoff` and the hook that reads the handoff when a session starts.
+
+Opening in Desktop was tested on Windows. The macOS path (through `script`) has not been tried on a real Mac yet, and falls back to the `/resume` hint and the command to copy.
+
+The old card then shows "Continued in <name>". Its menu opens the new session again, or says "Not continued (undo)" when you went back to the old one (the link is kept as history; nothing else changes).
+
+**Archived and hidden sessions.** The Agents board leaves out the sessions you archived in Claude Desktop (lanedeck only reads Desktop's own session records; Settings → General turns this off and says whether the records were found). A card's "..." menu hides any other session from the board, and "Show archived (N)" shows them all again. A new session archived in Desktop shows as "Continued in <name> (archived)". `LANEDECK_DESKTOP_SESSIONS` (folders separated by the path delimiter, or `off`) replaces the places lanedeck looks for those records.
+
+**Deleted and removed sessions.** Deleting a session in Claude Desktop removes its record but leaves the transcript, so lanedeck marks it "Deleted in Claude Desktop" and leaves it off the board like an archived one. It does this only when the records folder was found, the transcript is at least 2 minutes old, and the session had a record before, was opened in Desktop by lanedeck's New session, or its transcript says it ran in Desktop. The "Continued in" chip uses the same rule. "Remove from lanedeck" in a card's "..." menu stops showing a session for good; the transcript files stay on disk, and Settings → General → Removed sessions brings it back.
+
+The header always shows the claude CLI: "CLI" with a green dot when signed in, a grey dot while unknown, and a red dot with a short title ("CLI: not signed in", "CLI: not installed") when New session cannot run. A click shows the state and "Check again".
 
 ## Security model
 

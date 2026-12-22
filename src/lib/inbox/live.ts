@@ -6,7 +6,7 @@
 //  * the server sends `ping` every 20 s; 60 s of silence (a half-open connection) closes and re-opens it;
 //  * every (re)connect starts with a full `snapshot` from the server, so nothing missed while away is lost;
 //  * `url` may be a function: it is asked again on every reopen (the machine topics name what they hold there, to resume).
-const TYPES = ["snapshot", "inbox", "agents", "ci.runners", "branch", "protocol", "config", "notify", "notify.data", "notify.state", "m.hello", "m.agents", "m.load", "m.machine", "m.tr"] as const;
+const TYPES = ["snapshot", "inbox", "agents", "ci.runners", "branch", "protocol", "config", "notify", "notify.data", "notify.state", "cli.auth", "m.hello", "m.agents", "m.load", "m.machine", "m.tr"] as const;
 export type LiveHandlers = Partial<Record<(typeof TYPES)[number], (data: unknown) => void>> & {
   onStatus?: (connected: boolean) => void;
 };

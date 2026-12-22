@@ -89,7 +89,7 @@ export default function DocReader({ path, resolve, onOpen, onClose }: { path: st
   const history = commits?.[0] ? `${base}/git?sha=${commits[0].sha}` : `${base}/git`;
   return (
     <div className="dark fixed inset-0 z-[100000] grid place-items-center bg-black/60 p-2 backdrop-blur-[2px] sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-labelledby="fmap-reader-title" className="flex h-[min(88dvh,900px)] w-full max-w-4xl min-w-0 flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0d1733] text-gray-100 shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-labelledby="fmap-reader-title" className="flex h-[min(88dvh,900px)] w-full max-w-4xl min-w-0 flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#16181d] text-gray-100 shadow-2xl">
         <div className="flex items-start gap-3 border-b border-white/10 px-4 py-3 sm:px-5">
           <Icon name={doc ? "file-text" : "git-branch"} className="s16 mt-1 shrink-0 text-[#ff9230]" />
           <h2 id="fmap-reader-title" dir="ltr" className="mono min-w-0 flex-1 break-all text-start text-theme-sm font-semibold text-white">

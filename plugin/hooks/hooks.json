@@ -1,6 +1,18 @@
 {
-  "description": "lanedeck: a subagent ends its report with a Map changes section so the parent session can keep .lanedeck/map.md current",
+  "description": "lanedeck: a session starts with the project's derived state and .lanedeck/handoff.md; a subagent ends its report with a Map changes section so the parent session can keep .lanedeck/map.md current",
   "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/session-start.mjs\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "SubagentStop": [
       {
         "hooks": [

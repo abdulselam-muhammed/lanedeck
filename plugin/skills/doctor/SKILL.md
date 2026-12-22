@@ -15,7 +15,7 @@ Read-only by default: report problems and proposed fixes; change files only if t
 4. `glossary.md` (if present): `## Group` headings and `- **term** — meaning` lines; other lines are "not understood".
 5. Marker `<!-- lanedeck protocol: N -->`: N must not be above 1 (missing = 1).
 6. Inbox files (ignore names starting with `_` and `_archive/`): question IDs are capital letters plus digits and unique inside one file; `## Steps` (or `## الخطوات`) is a checklist `- [ ]` / `- [x]`.
-7. `inbox/` is in `.gitignore`.
+7. `inbox/` is in `.gitignore`, and so is `handoff.md` unless the project's config sets `handoffInGit: true`. If `.lanedeck/handoff.md` exists, it has the sections of PROTOCOL.md ("handoff.md: the next session's notes") and no secret or environment value.
 8. Languages: when `project.md` lists more than one language (`languages: [...]` front matter), every human-facing line (call-outs, stages, steps, headings, glossary terms, task titles and question headings) has a translation line for each other language, and longer text has a `lang-xx` block per language. Report each line that lacks one, with the missing language, and propose the translation.
 9. The project config does not set `inboxDir` (it replaces `.lanedeck/inbox/`, so the protocol inbox would not be shown). `00-setup.md` is either in `inbox/` or, once finished, in `inbox/_archive/`; that is normal.
 

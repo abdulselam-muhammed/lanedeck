@@ -175,7 +175,7 @@ function StageChart({ prs, dark, onPick }: { prs: Pr[]; dark: boolean; onPick: (
   const option: EChartsCoreOption = {
     animation: false,
     grid: { left: 8, right: 36, top: 6, bottom: 6, containLabel: true },
-    tooltip: { trigger: "item", confine: true, backgroundColor: dark ? "#0a1a2f" : "#fff", borderColor: "rgba(56,189,248,0.4)", textStyle: { color: dark ? "#e2f3ff" : "#0f172a" } },
+    tooltip: { trigger: "item", confine: true, backgroundColor: dark ? "#1a1c22" : "#fff", borderColor: "rgba(150,160,175,0.3)", textStyle: { color: dark ? "#e9ebee" : "#0f172a" } },
     xAxis: { type: "value", show: false },
     yAxis: { type: "category", inverse: true, data: rows.map((r) => stageLabel(t, r.s.s)), axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: axis, fontSize: 12, fontFamily: "inherit" } },
     series: [
@@ -196,9 +196,9 @@ function MergedChart({ perDay, dark }: { perDay: [string, number][]; dark: boole
   const option: EChartsCoreOption = {
     animation: false,
     grid: { left: 8, right: 8, top: 18, bottom: 22, containLabel: true },
-    tooltip: { trigger: "axis", confine: true, backgroundColor: dark ? "#0a1a2f" : "#fff", borderColor: "rgba(56,189,248,0.4)", textStyle: { color: dark ? "#e2f3ff" : "#0f172a" } },
+    tooltip: { trigger: "axis", confine: true, backgroundColor: dark ? "#1a1c22" : "#fff", borderColor: "rgba(150,160,175,0.3)", textStyle: { color: dark ? "#e9ebee" : "#0f172a" } },
     xAxis: { type: "category", data: perDay.map((d) => d[0].slice(5)), axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: axis, fontSize: 10 } },
-    yAxis: { type: "value", minInterval: 1, splitLine: { lineStyle: { color: dark ? "rgba(56,189,248,0.08)" : "rgba(15,23,42,0.06)" } }, axisLabel: { color: axis, fontSize: 10 } },
+    yAxis: { type: "value", minInterval: 1, splitLine: { lineStyle: { color: dark ? "rgba(255,255,255,0.05)" : "rgba(15,23,42,0.06)" } }, axisLabel: { color: axis, fontSize: 10 } },
     series: [
       {
         type: "bar",

@@ -1,5 +1,5 @@
 <!-- lanedeck protocol: 1 -->
-<!-- lanedeck rules: 3 -->
+<!-- lanedeck rules: 4 -->
 # lanedeck project protocol (version 1)
 
 Version 1.1 adds content languages (the section "Languages" below). It is additive: files written for 1.0 stay valid, and the
@@ -19,10 +19,11 @@ Each project that follows the protocol has a `.lanedeck/` folder at the reposito
   project.md    what the project is: purpose, stack, default branch, how to run and test
   map.md        the project's work map: what is done, being built, waiting, next
   glossary.md   terms that only make sense in this project
+  handoff.md    optional, git-ignored: what the next session needs and files do not say
   inbox/        git-ignored; one .md file per task
 ```
 
-- `inbox/` must be in `.gitignore` (the tasks are working notes, not history).
+- `inbox/` must be in `.gitignore` (the tasks are working notes, not history). So is `handoff.md`, unless the project's lanedeck config sets `handoffInGit: true` (see "handoff.md: the next session's notes").
 - The human and the AI write these files; the dashboard reads them. The dashboard writes only when you press "Set up lanedeck" (and confirm) in the Settings: it creates `PROTOCOL.md` and `inbox/00-setup.md` if missing, adds the `.lanedeck/inbox/` line to `.gitignore`, and appends a marked block to `AGENTS.md` / `CLAUDE.md` when you choose those files. It never overwrites an existing file, with one exception: it keeps this file (`.lanedeck/PROTOCOL.md`) and the text between the `lanedeck:start` / `lanedeck:end` markers of the `AGENTS.md` / `CLAUDE.md` block current. An untouched older copy is replaced by itself; a copy you edited is replaced only when you press "Update" (the old `PROTOCOL.md` is kept as `_PROTOCOL.previous.md`, an old block is appended to `_rules.previous.md`). Both start with a revision marker, `<!-- lanedeck rules: N -->`; a copy with a higher number than the dashboard knows was written by a newer lanedeck and is never replaced. Do not edit those two; nothing outside the markers is ever touched.
 - One file moves on its own: when `project.md` and `map.md` exist and the AI has ticked its step of `inbox/00-setup.md` (the one about writing those files), the dashboard moves it to `inbox/_archive/00-setup.md`; the human has nothing to tick. While that file has an unanswered question (a `## Q1 — ...` heading without an `**Answer:**` line) it stays in `inbox/`. Otherwise do not rely on that file staying in `inbox/`. The dashboard moves no other file.
 - The first line of every file may be the marker `<!-- lanedeck protocol: 1 -->`.
@@ -223,6 +224,33 @@ The reset endpoint is done and tested.
 The dashboard shows the translation for its interface language, else the original line, else the first block. Content without
 translations is shown as written, in any interface language. `**Answer:**` lines are written by the human in any language.
 
+## handoff.md: the next session's notes
+
+`.lanedeck/handoff.md` is optional. It holds ONLY what a new session cannot get from the files: the branch, the commits, the uncommitted files, the map and the open tasks are rebuilt from git and `.lanedeck/` by the plugin's SessionStart hook and are never copied here. It is git-ignored by default (a project can opt in with `handoffInGit: true`).
+
+```markdown
+<!-- lanedeck protocol: 1 -->
+# Handoff
+Written: 2026-12-22 14:05
+
+## Decisions
+- Reset links live 1 hour. Why: a link is a password, and support asked for short ones.
+
+## Pitfalls
+- The mail provider's sandbox drops attachments; test with the real one.
+
+## How to verify
+- `npm test`, then request a reset on /login and open the mail in the dev inbox.
+
+## Open questions
+- Should a used link be rejected or ignored? Waiting on the owner.
+```
+
+- Four sections, in this order, each a short list: **Decisions** (and why), **Pitfalls**, **How to verify**, **Open questions**. Leave a section out when it has nothing. Short and factual; no story of the session.
+- `Written:` is a line with the date and the time. The hook shows the file's age next to it.
+- Never write secrets, tokens, passwords or environment values: name an environment variable, never its value.
+- The plugin command `/lanedeck:handoff` writes or refreshes it (it also corrects the `> now:` line of `map.md`, never commits, and prints the first message for the next session). The SessionStart hook prints it at the start of every session. A session notes an important decision there when the decision is made.
+
 ## Rules for AI agents
 
 1. Write every human-facing text in ALL languages listed in `languages` (same meaning, technical terms unchanged); never in only one. Without a `languages` list in `project.md`, write in English only. Keep technical terms (commit, PR, id, endpoint) in English in every language.
@@ -234,3 +262,4 @@ translations is shown as written, in any interface language. `**Answer:**` lines
 7. Do not move, rename or archive inbox files, including `00-setup.md`: archiving is done by the human or by the dashboard's optional rule. Leave `inbox/.archive/` alone.
 8. Never write secrets into any of these files.
 9. Keep `map.md` current yourself (see "Who keeps the map current"): decide at the start of a task whether it changes the map. A subagent never edits `map.md` and ends its final report with `Map changes:` (or `Map changes: none`); the parent applies those changes as soon as each subagent finishes, in all content languages; an agent with no parent updates the map whenever a step changes state.
+10. Note an important decision (and why) in `.lanedeck/handoff.md` when you make it, with the format of "handoff.md: the next session's notes". When lanedeck or the human says the session is big, run `/lanedeck:handoff` and start a new session. Never put secrets or environment values in it.

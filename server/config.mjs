@@ -38,8 +38,14 @@ const DEFAULTS = {
   // X-Poll-Interval wins when it asks for more. hideSelf: hide threads whose latest event is your own action (you merged,
   // you commented); they are never unread either way. browser: also show a desktop notification for new items (off by default).
   notifications: { github: { enabled: true, sections: [...NOTIFY_DEFAULT_SECTIONS], pollSeconds: 60, hideSelf: true }, browser: false },
-  // The machine Agents page: how far back it looks (hours: 24, 48 or 168).
-  agents: { windowHours: 48 },
+  // The machine Agents page: how far back it looks (hours: 24, 48 or 168). hideDesktopArchived: the board hides the sessions
+  // archived in Claude Desktop (server/desktop-sessions.mjs reads its records; "Show archived" still shows them).
+  agents: { windowHours: 48, hideDesktopArchived: true },
+  // The session-context gauge and its alerts (server/context.mjs): token levels of a main session's context, and the share of
+  // the compaction limit observed for its model at which the "compaction is close" banner shows.
+  // newSession: where "New session" opens the next session (server/session/newsession.mjs): "desktop" runs `claude --desktop`
+  // in the project folder, "terminal" a new terminal window running `claude "<first message>"`.
+  context: { enabled: true, levels: { info: 200000, recommend: 350000, warn: 500000 }, criticalPct: 85, newSession: "desktop" },
   projects: [],
   ui: { lang: "en", dir: null, title: "lanedeck", brand: null, runnerPrefix: null }, // runnerPrefix: stripped from runner names in the queue pills
 };
@@ -58,6 +64,7 @@ const PROJECT_DEFAULTS = {
   holds: {}, // { "123": "why this PR is frozen" } (seed of data/prs/holds.json)
   autoArchiveDays: null, // null = off; N = once a day (and at start) move inbox files not modified for N days into <inbox>/.archive/ (never ones with an unanswered question)
   autoUpdateRules: true, // false: do not refresh .lanedeck/PROTOCOL.md and the AGENTS/CLAUDE block by itself (the notice and its Update button still work)
+  handoffInGit: false, // true: .lanedeck/handoff.md is committed; false: setup adds it to .gitignore (it stays on this machine)
   telegram: null, // { token, chat: { enabled, timeoutMin } } (an older `events` object is accepted and ignored, #104): this project's OWN Telegram bot (server/telegram/); written by the project's Telegram page, never in the project folder
   languages: null, // content languages, e.g. ["en", "ar"]: the AI writes every human-facing text in all of them (project.md front matter wins)
   profile: null, // name of a profile folder (<configDir>/profiles/<name>/ or the built-in profiles/<name>/) with project-specific text
@@ -147,6 +154,14 @@ function validate(c) {
   need(typeof nt.github.hideSelf === "boolean", "notifications.github.hideSelf", "must be true or false");
   need(typeof nt.browser === "boolean", "notifications.browser", "must be true or false");
   need(isObj(c.agents) && [24, 48, 168].includes(c.agents.windowHours), "agents.windowHours", "must be 24, 48 or 168 (hours)");
+  need(typeof c.agents.hideDesktopArchived === "boolean", "agents.hideDesktopArchived", "must be true or false");
+  const cx = c.context;
+  need(isObj(cx) && isObj(cx.levels), "context", "must be { enabled, levels: { info, recommend, warn }, criticalPct }");
+  need(typeof cx.enabled === "boolean", "context.enabled", "must be true or false");
+  for (const n of ["info", "recommend", "warn"]) need(Number.isInteger(cx.levels[n]) && cx.levels[n] >= 10000 && cx.levels[n] <= 10000000, `context.levels.${n}`, "must be a whole number of tokens, 10000-10000000");
+  need(cx.levels.info < cx.levels.recommend && cx.levels.recommend < cx.levels.warn, "context.levels", "must grow: info < recommend < warn");
+  need(num(cx.criticalPct) && cx.criticalPct >= 50 && cx.criticalPct <= 99, "context.criticalPct", "must be a number 50-99 (percent of the observed compaction limit)");
+  need(cx.newSession === "desktop" || cx.newSession === "terminal", "context.newSession", 'must be "desktop" or "terminal"');
   need(Array.isArray(c.projects), "projects", "must be an array");
   need(new Set(c.projects.map((p) => p.id)).size === c.projects.length, "projects", "ids must be unique");
   c.projects.forEach((p, i) => {
@@ -158,6 +173,7 @@ function validate(c) {
     need(p.defaultBranch == null || (isStr(p.defaultBranch) && /^[\w./-]+$/.test(p.defaultBranch)), `${k}.defaultBranch`, "must be a branch name");
     need(p.autoArchiveDays == null || (Number.isInteger(p.autoArchiveDays) && p.autoArchiveDays >= 1 && p.autoArchiveDays <= 3650), `${k}.autoArchiveDays`, "must be null (off) or a whole number of days, 1-3650");
     need(p.autoUpdateRules == null || typeof p.autoUpdateRules === "boolean", `${k}.autoUpdateRules`, "must be true or false");
+    need(p.handoffInGit == null || typeof p.handoffInGit === "boolean", `${k}.handoffInGit`, "must be true or false");
     need(p.profile == null || /^[\w-]+$/.test(p.profile), `${k}.profile`, "must be a profile folder name (letters, digits, dashes)");
     need(p.languages == null || (Array.isArray(p.languages) && p.languages.length > 0 && p.languages.every((l) => l === "en" || l === "ar")), `${k}.languages`, 'must be null or a list of "en" / "ar"');
     need(p.telegram == null || (isObj(p.telegram) && (p.telegram.token == null || (typeof p.telegram.token === "string" && /^\d{3,20}:[\w-]{20,100}$/.test(p.telegram.token))) && (p.telegram.events == null || (isObj(p.telegram.events) && Object.values(p.telegram.events).every((v) => typeof v === "boolean"))) && (p.telegram.chat == null || (isObj(p.telegram.chat) && (p.telegram.chat.enabled == null || typeof p.telegram.chat.enabled === "boolean") && (p.telegram.chat.timeoutMin == null || (Number.isInteger(p.telegram.chat.timeoutMin) && p.telegram.chat.timeoutMin >= 1 && p.telegram.chat.timeoutMin <= 120))))), `${k}.telegram`, "must be null or { token, chat: { enabled, timeoutMin (1-120) } } (the token as BotFather gives it; an old `events` object is ignored)");
@@ -316,7 +332,8 @@ export function publicConfig() {
     github: { org: c.github.org },
     machine: { wslDistro: c.machine.wslDistro, ciContainer: c.machine.ciContainer, localLabel: c.machine.localLabel },
     ui: c.ui,
-    agents: { windowHours: c.agents.windowHours },
+    agents: { windowHours: c.agents.windowHours, hideDesktopArchived: c.agents.hideDesktopArchived },
+    context: { enabled: c.context.enabled, levels: { ...c.context.levels }, criticalPct: c.context.criticalPct, newSession: c.context.newSession },
     profile: localize(loadProfile(), c.ui.lang),
   };
 }

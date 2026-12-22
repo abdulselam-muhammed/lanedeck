@@ -6,6 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Card, CardHead, PageHeader } from "@/components/inbox/bits";
 import { Icon } from "@/components/inbox/IconSprite";
 import { useInbox } from "@/components/inbox/InboxContext";
+import { CliAuthStatus } from "@/components/common/CliAuth";
+import { RemovedSessions } from "@/components/agents/RemovedSessions";
 import { useLoad } from "@/components/load/LoadContext";
 import { useMachineInfo } from "@/lib/live/useMachine";
 import { useConfig, useT } from "@/context/ConfigContext";
@@ -17,7 +19,7 @@ import { SetupDialog } from "@/components/setup/Setup";
 import Link from "next/link";
 import { setupApi } from "@/lib/setup";
 import {
-  api, ApiError, tr, type Detected, type Devices, type GitFacts, type MachineCfg, type Probe, type ProjectCfg, type Reviewer, type Settings, type TextKey,
+  api, ApiError, tr, type Detected, type Devices, type GitFacts, type MachineCfg, type Probe, type ProjectCfg, type Reviewer, type Settings, type SettingsReply, type TextKey,
 } from "@/lib/settings";
 
 const TABS = ["general", "devices", "projects", "monitoring", "notifications", "advanced"] as const;
@@ -112,6 +114,7 @@ export default function SettingsPage() {
   const [token, setToken] = useState<string | null>(null);
   const [saved, setSaved] = useState<Settings | null>(null);
   const [gitFacts, setGitFacts] = useState<Record<string, GitFacts>>({});
+  const [desktop, setDesktop] = useState<SettingsReply["desktopSessions"] | null>(null); // Claude Desktop's session records: counts only
   const [draft, setDraft] = useState<Settings | null>(null);
   const [meta, setMeta] = useState<{ path: string; backups: string[] }>({ path: "", backups: [] });
   const [loadErr, setLoadErr] = useState<string | null>(null);
@@ -125,7 +128,7 @@ export default function SettingsPage() {
   const load = useCallback(async () => {
     try {
       const r = await api.load();
-      setCsrf(r.csrf); setToken(r.accessToken ?? null); setSaved(r.settings); setDraft(clone(r.settings)); setMeta({ path: r.path, backups: r.backups }); setGitFacts(r.detected ?? {});
+      setCsrf(r.csrf); setToken(r.accessToken ?? null); setSaved(r.settings); setDraft(clone(r.settings)); setMeta({ path: r.path, backups: r.backups }); setGitFacts(r.detected ?? {}); setDesktop(r.desktopSessions ?? null);
       setLoadErr(r.invalid);
     } catch (e) { setLoadErr(e instanceof Error ? e.message : t("unreachable")); }
   }, [t]);
@@ -199,14 +202,20 @@ export default function SettingsPage() {
             <Field label={t("pageTitle")} hint={t("help.title")} err={err?.key === "ui.title" ? err.message : null}><Txt value={draft.ui.title} onChange={(v) => set((d) => { d.ui.title = v; })} /></Field>
             <ThemeField label={t("theme")} hint={t("themeHint")} />
             <Field label={t("agentsWindow")} hint={t("help.agentsWindow")} err={err?.key === "agents.windowHours" ? err.message : null}>
-              <Select value={String(draft.agents?.windowHours ?? 48)} onChange={(v) => set((d) => { d.agents = { windowHours: Number(v) as 24 | 48 | 168 }; })}
+              <Select value={String(draft.agents?.windowHours ?? 48)} onChange={(v) => set((d) => { d.agents = { ...d.agents, windowHours: Number(v) as 24 | 48 | 168 }; })}
                 options={[["24", t("win24")], ["48", t("win48")], ["168", t("win168")]]} />
+            </Field>
+            <Field label={t("hideArchived")} hint={t("help.hideArchived")} err={err?.key === "agents.hideDesktopArchived" ? err.message : null}>
+              <Select value={draft.agents?.hideDesktopArchived === false ? "off" : "on"} onChange={(v) => set((d) => { d.agents = { ...d.agents, hideDesktopArchived: v === "on" }; })}
+                options={[["on", t("ntf.on")], ["off", t("ntf.off")]]} />
+              {desktop && <span role="status" className="text-theme-xs text-gray-600 dark:text-gray-300">{desktop.found ? t("desktopFound", { records: desktop.records, archived: desktop.archived }) : t("desktopNone")}</span>}
             </Field>
           </div>
           <Foot tb="general" changed={dirty(draft.ui, saved.ui) || dirty(draft.agents, saved.agents)} onReset={() => set((d) => { d.ui = clone(saved.ui); d.agents = clone(saved.agents ?? { windowHours: 48 }); })}
-            onSave={() => save("general", (base, d) => { base.ui = { ...base.ui, lang: d.ui.lang, dir: d.ui.dir, title: d.ui.title }; base.agents = { ...base.agents, windowHours: d.agents?.windowHours ?? 48 }; return base; })} />
+            onSave={() => save("general", (base, d) => { base.ui = { ...base.ui, lang: d.ui.lang, dir: d.ui.dir, title: d.ui.title }; base.agents = { ...base.agents, windowHours: d.agents?.windowHours ?? 48, hideDesktopArchived: d.agents?.hideDesktopArchived !== false }; return base; })} />
         </Card>
       )}
+      {tab === "general" && <RemovedSessions />}
       {tab === "general" && <AccessToken t={t} csrf={csrf} token={token} hosts={saved.server.allowedHosts} onRotated={(v) => { setToken(v); toast(t("tok.rotated"), "", "done"); }} />}
 
       {tab === "devices" && (
@@ -281,6 +290,17 @@ export default function SettingsPage() {
             onReset={() => set((d) => { d.notifications = clone(saved.notifications); })}
             onSave={() => save("notifications", (base, d) => { base.notifications = d.notifications; return base; })} />} />
       )}
+      {tab === "notifications" && (() => {
+        const cx = draft.context ?? CONTEXT_DEFAULTS;
+        const bad = contextBad(cx);
+        return (
+          <ContextTab t={t} value={cx} set={(f) => set((d) => { d.context = clone(d.context ?? CONTEXT_DEFAULTS); f(d.context); })}
+            errKey={err?.tab === "notifications" ? err.key : undefined} errMsg={err?.tab === "notifications" ? err.message : null}
+            foot={<Foot tb="notifications" changed={dirty(draft.context, saved.context) && !bad}
+              onReset={() => set((d) => { d.context = clone(saved.context ?? CONTEXT_DEFAULTS); })}
+              onSave={() => save("notifications", (base, d) => { base.context = d.context ?? CONTEXT_DEFAULTS; return base; })} />} />
+        );
+      })()}
 
       {tab === "advanced" && <AdvancedTab t={t} saved={saved} path={meta.path} busy={busy} err={err?.tab === "advanced" ? err.message : null} onSave={(obj) => save("advanced", () => obj)} />}
     </div>
@@ -345,6 +365,70 @@ function NotificationsTab({ t, value, set, errKey, errMsg, foot }: {
         </div>
         <Field label={t("ntf.browser")} hint={t("ntf.browserHelp")} err={keyErr("notifications.browser") ?? (value.browser && perm === "denied" ? t("ntf.browserDenied") : null)}>
           <span><OnOff on={value.browser} label={t("ntf.browser")} onChange={toggleBrowser} /></span>
+        </Field>
+      </div>
+      {foot}
+    </Card>
+  );
+}
+
+type ContextCfg = NonNullable<Settings["context"]>;
+const CONTEXT_DEFAULTS: ContextCfg = { enabled: true, levels: { info: 200000, recommend: 350000, warn: 500000 }, criticalPct: 85, newSession: "desktop" };
+const TOKENS_MIN = 10000, TOKENS_MAX = 10000000;
+/** A context block the server would refuse (the same ranges as server/config.mjs): a level out of range or out of order. */
+const contextBad = (c: ContextCfg) => (["info", "recommend", "warn"] as const).some((k) => outOfRange(c.levels[k], TOKENS_MIN, TOKENS_MAX))
+  || !(c.levels.info < c.levels.recommend && c.levels.recommend < c.levels.warn) || outOfRange(c.criticalPct, 50, 99);
+
+/** Settings -> Notifications -> Session context: the gauge and its alerts on or off, the three token levels, the share before compaction. */
+function ContextTab({ t, value, set, errKey, errMsg, foot }: {
+  t: (k: TextKey, vars?: Record<string, string | number>) => string;
+  value: ContextCfg; set: (f: (c: ContextCfg) => void) => void; errKey?: string; errMsg: string | null; foot: React.ReactNode;
+}) {
+  const keyErr = (k: string) => (errKey === k ? errMsg : null);
+  const order = !(value.levels.info < value.levels.recommend && value.levels.recommend < value.levels.warn);
+  const lvl = (k: "info" | "recommend" | "warn") => (
+    <Field label={t(`ctx.${k}`)} err={keyErr(`context.levels.${k}`) ?? (outOfRange(value.levels[k], TOKENS_MIN, TOKENS_MAX) ? t("val.range", { min: TOKENS_MIN, max: TOKENS_MAX }) : null)}>
+      <Num value={value.levels[k]} min={TOKENS_MIN} max={TOKENS_MAX} step={10000} unit={t("ctx.unitTokens")} onChange={(v) => set((c) => { c.levels[k] = v; })} />
+    </Field>
+  );
+  return (
+    <Card className="mt-2.5">
+      <CardHead title={t("ctx.title")} desc={t("ctx.help")} />
+      <div className="grid gap-4 px-3 pb-3">
+        <Field label={t("ctx.enabled")} err={keyErr("context.enabled")}>
+          <span role="radiogroup" aria-label={t("ctx.enabled")} className="inline-flex w-fit gap-1 rounded-lg bg-strip p-1">
+            {[true, false].map((v) => (
+              <button key={String(v)} type="button" role="radio" aria-checked={value.enabled === v} onClick={() => set((c) => { c.enabled = v; })}
+                className={`rounded-md px-3 py-1 text-theme-xs font-medium ${value.enabled === v ? "seg-on text-gray-900 dark:text-white" : "text-gray-500 hover:text-gray-800 dark:text-gray-400"}`}>
+                {t(v ? "ntf.on" : "ntf.off")}
+              </button>
+            ))}
+          </span>
+        </Field>
+        <fieldset className="grid gap-1.5" disabled={!value.enabled}>
+          <div className={`grid gap-3 sm:grid-cols-3 ${value.enabled ? "" : "opacity-50"}`}>{lvl("info")}{lvl("recommend")}{lvl("warn")}</div>
+          <span className="text-theme-xs text-muted">{t("ctx.levelsHelp")}</span>
+          {(order || keyErr("context.levels")) && <span className="text-theme-xs text-error-600 dark:text-error-400">{keyErr("context.levels") ?? t("ctx.order")}</span>}
+          <div className={`mt-2 sm:max-w-xs ${value.enabled ? "" : "opacity-50"}`}>
+            <Field label={t("ctx.critical")} hint={t("ctx.criticalHelp")} err={keyErr("context.criticalPct") ?? (outOfRange(value.criticalPct, 50, 99) ? t("val.range", { min: 50, max: 99 }) : null)}>
+              <Num value={value.criticalPct} min={50} max={99} unit="%" onChange={(v) => set((c) => { c.criticalPct = v; })} />
+            </Field>
+          </div>
+        </fieldset>
+        {/* the claude CLI New session needs: signed in (server/session/cli-auth.mjs) */}
+        <Field label={t("ctx.cli")} hint={t("ctx.cliHelp")}>
+          <CliAuthStatus />
+        </Field>
+        {/* where the "New session" button opens the next session (server/session/newsession.mjs) */}
+        <Field label={t("ctx.newSession")} hint={t("ctx.newSessionHelp")} err={keyErr("context.newSession")}>
+          <span role="radiogroup" aria-label={t("ctx.newSession")} className="inline-flex w-fit flex-wrap gap-1 rounded-lg bg-strip p-1">
+            {(["desktop", "terminal"] as const).map((v) => (
+              <button key={v} type="button" role="radio" aria-checked={(value.newSession ?? "desktop") === v} onClick={() => set((c) => { c.newSession = v; })}
+                className={`rounded-md px-3 py-1 text-theme-xs font-medium ${(value.newSession ?? "desktop") === v ? "seg-on text-gray-900 dark:text-white" : "text-gray-500 hover:text-gray-800 dark:text-gray-400"}`}>
+                {t(`ctx.ns.${v}`)}
+              </button>
+            ))}
+          </span>
         </Field>
       </div>
       {foot}
@@ -646,6 +730,9 @@ function ProjectForm({ t, p, k, errKey, errMsg, onChange, detected, git }: {
       </Field>
       <Field label={t("prj.autoRules")} hint={t("help.autoRules")} err={e("autoUpdateRules")}>
         <label className="inline-flex items-center gap-2 text-theme-sm"><input type="checkbox" className="h-4 w-4 rounded border-line text-brand-500 focus:ring-brand-500/30" checked={p.autoUpdateRules !== false} onChange={(ev) => onChange((x) => { x.autoUpdateRules = ev.target.checked; })} />{t("prj.autoRules")}</label>
+      </Field>
+      <Field label={t("prj.handoffGit")} hint={t("help.handoffGit")} err={e("handoffInGit")}>
+        <label className="inline-flex items-center gap-2 text-theme-sm"><input type="checkbox" className="h-4 w-4 rounded border-line text-brand-500 focus:ring-brand-500/30" checked={p.handoffInGit === true} onChange={(ev) => onChange((x) => { x.handoffInGit = ev.target.checked; })} />{t("prj.handoffGit")}</label>
       </Field>
       <Field label={t("prj.autoArchive")} hint={t("help.autoArchive")} err={e("autoArchiveDays")}>
         <AutoArchive t={t} value={p.autoArchiveDays ?? null} onChange={(v) => onChange((x) => { x.autoArchiveDays = v; })} />

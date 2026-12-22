@@ -119,7 +119,7 @@ export function GhList({ data, onRead, onUnread, arch }: { data: GhAnswer; onRea
             onClick={() => setChip(c)}
             className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-theme-xs font-medium whitespace-nowrap transition ${
               on === c
-                ? "border-brand-500/60 bg-brand-500/15 text-brand-700 shadow-[0_0_12px_var(--glow)] dark:text-brand-300"
+                ? "border-brand-500/50 bg-brand-500/12 text-brand-700 dark:text-brand-300"
                 : "border-line/70 text-gray-600 hover:border-gray-300 hover:text-gray-900 dark:text-gray-400 dark:hover:border-white/20 dark:hover:text-white"
             }`}
           >

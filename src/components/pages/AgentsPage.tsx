@@ -1,7 +1,8 @@
 "use client";
 // /agents (machine level): every Claude Code agent on this PC, across ALL projects (~/.claude/projects/*, last 48 h, capped per
 // project; pushed on the tab's live channel, GET /api/agents only while it is down). Each agent carries the configured project it belongs to, or "other". One tree table: an agent with its
-// subagents under it. Filters: state tabs, a project filter (?p=<id> in the URL), a text filter.
+// subagents under it, and a project's main sessions as rows of their own (with their context gauge) over the subagents they
+// started. Filters: state tabs, a project filter (?p=<id> in the URL), a text filter.
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -15,6 +16,12 @@ import { api } from "@/lib/settings";
 import { agentHref } from "@/components/pages/AgentDetailPage";
 import AgentsBoard from "@/components/agents/AgentsBoard";
 import { lsRead, lsWrite } from "@/lib/storage";
+import { ContextGauge } from "@/components/agents/ContextGauge";
+import { NewSessionButton } from "@/components/agents/NewSessionDialog";
+import { SessionHideProvider, type SessionHideApi } from "@/components/agents/SessionHide";
+import { boardVisible, familyIds, withoutRemoved } from "@/lib/sessionHide.mjs";
+import { changeRemoved } from "@/lib/removedSessions";
+import { useInbox } from "@/components/inbox/InboxContext";
 
 export type { MachineAgent };
 
@@ -42,7 +49,9 @@ function buildForest(list: MachineAgent[]): Node[] {
   const nodes = new Map(list.map((a) => [a.id, { a, kids: [] as Node[] }]));
   const tops: Node[] = [];
   for (const n of nodes.values()) {
-    const p = n.a.parent ? nodes.get(n.a.parent) : undefined;
+    // a subagent started by a main session sits under that session's row (when the session is listed)
+    const up = n.a.parent ?? (n.a.kind !== "session" ? n.a.session : null);
+    const p = up ? nodes.get(up) : undefined;
     if (p && p !== n) p.kids.push(n); else tops.push(n);
   }
   const rank = (n: Node): number => Math.min(STATE_ORDER[n.a.state] ?? 9, ...n.kids.map(rank));
@@ -73,19 +82,23 @@ function Row({ n, depth, names, act }: { n: Node; depth: number; names: Map<stri
   const t = useT();
   const [shut, setShut] = useState(false);
   const a = n.a;
+  const isSession = a.kind === "session";
+  // a session card made from its subagents (its transcript is gone): its title says so, its id stays under it
+  const name = a.placeholder === "older" ? t("board.olderSession") : a.name;
   const pct = a.progress && a.progress.source !== "none" ? a.progress.pct : null;
   const td = "px-3 py-1.5 align-middle";
   const href = agentHref(a);
   const router = useRouter();
   // The whole row opens the agent's page; the name is the real link (Enter, middle-click, new tab), the other controls keep their own click.
+  // A main session has no page of its own.
   const open = (e: React.MouseEvent) => {
-    if ((e.target as HTMLElement).closest("a,button,input,select,textarea") || e.button !== 0 || window.getSelection()?.toString()) return;
+    if (isSession || (e.target as HTMLElement).closest("a,button,input,select,textarea,[tabindex]") || e.button !== 0 || window.getSelection()?.toString()) return;
     if (e.ctrlKey || e.metaKey || e.shiftKey) window.open(href, "_blank");
     else router.push(href);
   };
   return (
     <>
-      <tr onClick={open} className="cursor-pointer hover:bg-gray-50 dark:hover:bg-white/[0.03]">
+      <tr onClick={open} className={`${isSession ? "" : "cursor-pointer "}hover:bg-gray-50 dark:hover:bg-white/[0.03]`}>
         <td className="max-w-0 py-1.5 ps-3 pe-3">
           <div className="flex min-w-0 items-center gap-1.5" style={{ paddingInlineStart: depth * 20 }}>
             {n.kids.length > 0 ? (
@@ -97,8 +110,10 @@ function Row({ n, depth, names, act }: { n: Node; depth: number; names: Map<stri
               <span className="grid h-6 w-6 shrink-0 place-items-center text-gray-300 dark:text-gray-700" aria-hidden="true"><Icon name="corner" className="s14 -scale-x-100" /></span>
             ) : <span className="w-6 shrink-0" />}
             <span className="grid min-w-0">
-              <Link href={href} prefetch={false} dir="auto" title={a.name} aria-label={`${t("pages.agents.open")}: ${a.name}`} className="truncate text-theme-sm font-semibold text-gray-800 hover:underline dark:text-white/90">{a.name}</Link>
-              <span dir="ltr" title={a.id} className="truncate text-start text-[11px] text-gray-400 mono dark:text-gray-500">{a.id}</span>
+              {isSession
+                ? <span dir="auto" title={name} className="truncate text-theme-sm font-semibold text-gray-800 dark:text-white/90">{name}</span>
+                : <Link href={href} prefetch={false} dir="auto" title={a.name} aria-label={`${t("pages.agents.open")}: ${a.name}`} className="truncate text-theme-sm font-semibold text-gray-800 hover:underline dark:text-white/90">{a.name}</Link>}
+              <span dir="ltr" title={a.id} className="truncate text-start text-[11px] text-gray-400 mono dark:text-gray-500">{isSession ? <span dir="auto" className="me-1.5 font-sans text-gray-500 dark:text-gray-400">{t("ctx.session")}</span> : null}{a.id}</span>
             </span>
           </div>
         </td>
@@ -108,8 +123,8 @@ function Row({ n, depth, names, act }: { n: Node; depth: number; names: Map<stri
         <td className={td + " max-w-[180px]"} data-label={t("pages.agents.colBranch")}>
           {a.branch ? <span dir="ltr" className="block truncate text-theme-xs text-gray-600 mono dark:text-gray-300" title={a.branchSource === "unsure" ? `${a.branch} (${t("inbox.live.fromSession")})` : a.branch}>{a.branch}</span> : <span className="dt-empty">—</span>}
         </td>
-        <td className={td + " w-[150px]"} data-label={t("pages.agents.colProgress")}>
-          {pct == null ? <span className="dt-empty">—</span> : (
+        <td className={td + " w-[150px]"} data-label={isSession ? t("ctx.label") : t("pages.agents.colProgress")}>
+          {isSession ? (a.context ? <ContextGauge c={a.context} /> : <span className="dt-empty">—</span>) : pct == null ? <span className="dt-empty">—</span> : (
             <span className="flex items-center gap-2">
               <b className="w-10 shrink-0 text-theme-xs mono text-gray-800 dark:text-white/90">{pct}%</b>
               <span className={`dt-bar flex-1 ${pct >= 100 ? "is-done" : ""}`}><span style={{ width: `${pct}%` }} /></span>
@@ -119,6 +134,7 @@ function Row({ n, depth, names, act }: { n: Node; depth: number; names: Map<stri
         <td className={td + " whitespace-nowrap text-theme-xs text-gray-500 tnum dark:text-gray-400"} data-label={t("pages.agents.colStarted")}><RelTime at={a.startedAt} /></td>
         <td className={td + " whitespace-nowrap text-theme-xs text-gray-500 tnum dark:text-gray-400"} data-label={t("pages.agents.colLast")}><RelTime at={a.lastAt} /></td>
         <td className={td + " whitespace-nowrap pe-3 text-end"} data-label={t("pages.agents.colActions")}>
+          {isSession && !act.hiddenView && <NewSessionButton pid={a.project} sid={a.id} name={name} />}
           <button type="button" onClick={() => act.toggle(n)} title={t("pages.agents.hideNote")} className="rounded-md px-2 py-1 text-theme-xs font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-white">
             {t(act.hiddenView ? "pages.agents.unhide" : "pages.agents.hide")}
           </button>
@@ -151,21 +167,50 @@ export default function AgentsPage() {
   const [hideErr, setHideErr] = useState(false);
   useEffect(() => { if (data?.hidden) setHidden(new Set(data.hidden)); }, [data]);
   /** Hide/unhide: a list kept in lanedeck's data folder (POST /api/agents/hidden, CSRF-protected); Claude Code's files are never touched. */
-  const change = async (action: "hide" | "unhide" | "unhideAll", ids: string[] = []) => {
+  const change = async (action: "hide" | "unhide" | "unhideAll", ids: string[] = []): Promise<boolean> => {
     try {
       const { csrf } = await api.csrf();
       const r = await fetch("/api/agents/hidden", { method: "POST", cache: "no-store", headers: { "content-type": "application/json", "x-csrf-token": csrf }, body: JSON.stringify({ action, ids }) });
       if (!r.ok) throw new Error(String(r.status));
       setHidden(new Set(((await r.json()) as { hidden: string[] }).hidden));
       setHideErr(false);
-    } catch { setHideErr(true); }
+      return true;
+    } catch { setHideErr(true); return false; }
   };
-  const all = useMemo(() => data?.agents ?? [], [data]);
+  // sessions removed from lanedeck (and their subagents) are never shown; `gone`: removed here, until the live data says so
+  const [gone, setGone] = useState<Set<string>>(new Set());
+  const kept = useMemo(() => withoutRemoved(data?.sessions ?? [], data?.agents ?? [], gone), [data, gone]);
+  const all = kept.agents;
+  const sessions = kept.sessions;
+  // the board leaves off the sessions archived in Claude Desktop and the ones hidden here, with their subagents (src/lib/sessionHide.mjs)
+  const { toast } = useInbox();
+  const [showArchived, setShowArchived] = useState(false);
+  const onBoard = useMemo(() => boardVisible(
+    sessions.filter((a) => !project || a.project === project), all.filter((a) => !project || a.project === project),
+    { hidden, hideArchived: cfg.agents.hideDesktopArchived !== false, show: showArchived },
+  ), [sessions, all, project, hidden, cfg.agents.hideDesktopArchived, showArchived]);
+  const hideApi: SessionHideApi = {
+    marks: onBoard.marks, count: onBoard.count, show: showArchived, setShow: setShowArchived,
+    change: (action, sid, name) => {
+      void change(action, familyIds(sid, all).slice(0, 500)).then((ok) => {
+        if (!ok) toast(t("hide.failed"), "");
+        else if (action === "hide") toast(t("hide.hidden", { name }), t("hide.hiddenBody"), "done");
+      });
+    },
+    remove: (sid, name) => {
+      setGone((g) => new Set(g).add(sid));
+      changeRemoved("remove", sid, name).then(
+        () => toast(t("hide.removed", { name }), t("hide.removedBody"), "done"),
+        () => { setGone((g) => { const n = new Set(g); n.delete(sid); return n; }); toast(t("hide.removeFailed"), ""); },
+      );
+    },
+  };
   const inProject = useMemo(() => all.filter((a) => (!project || a.project === project) && hidden.has(a.id) === (tab === "hidden")), [all, project, hidden, tab]);
+  const sessionsIn = useMemo(() => sessions.filter((a) => (!project || a.project === project) && hidden.has(a.id) === (tab === "hidden")), [sessions, project, hidden, tab]);
   const hiddenCount = useMemo(() => all.filter((a) => (!project || a.project === project) && hidden.has(a.id)).length, [all, project, hidden]);
   const finished = inProject.filter((a) => a.state === "done" && tab !== "hidden").map((a) => a.id);
   const act: Act = { hiddenView: tab === "hidden", toggle: (n) => change(tab === "hidden" ? "unhide" : "hide", subtree(n)) };
-  const forest = useMemo(() => buildForest(inProject).filter((n) => tabDeep(n, tab) && matchDeep(n, words)), [inProject, tab, words]);
+  const forest = useMemo(() => buildForest([...sessionsIn, ...inProject]).filter((n) => tabDeep(n, tab) && matchDeep(n, words)), [sessionsIn, inProject, tab, words]);
   const running = inProject.filter((a) => a.state === "run").length;
   const waiting = inProject.filter((a) => a.state === "wait").length;
   const today = new Date().setHours(0, 0, 0, 0);
@@ -202,8 +247,10 @@ export default function AgentsPage() {
       />
       {view === "board" ? (
         <Card>
+          <SessionHideProvider value={hideApi}>
           <AgentsBoard
-            agents={all.filter((a) => (!project || a.project === project) && !hidden.has(a.id))}
+            agents={onBoard.agents}
+            sessions={onBoard.sessions}
             names={names}
             projects={[["", t("pages.agents.allProjects")], ...cfg.projects.map((p): [string, string] => [p.id, p.name]), ["other", "other"]]}
             project={project}
@@ -213,6 +260,7 @@ export default function AgentsPage() {
             error={error}
             now={now}
           />
+          </SessionHideProvider>
         </Card>
       ) : (
       <Card>
